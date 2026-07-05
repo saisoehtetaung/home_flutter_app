@@ -56,11 +56,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ),
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: remote.isConfigured ? () => _signIn(context) : null,
+              onPressed: remote.isAvailable ? () => _signIn(context) : null,
               child: const Text('Sign In'),
             ),
             OutlinedButton(
-              onPressed: remote.isConfigured ? () => _signUp(context) : null,
+              onPressed: remote.isAvailable ? () => _signUp(context) : null,
               child: const Text('Sign Up'),
             ),
           ],

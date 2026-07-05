@@ -44,7 +44,7 @@ class FinanceAppScaffold extends ConsumerWidget {
               _NavTile(label: 'Categories', route: '/categories'),
               _NavTile(label: 'Month Close', route: '/month-close'),
               _NavTile(label: 'Household', route: '/household'),
-              if (remote.isConfigured)
+              if (remote.isAvailable)
                 ListTile(
                   leading: const Icon(Icons.logout),
                   title: const Text('Sign Out'),

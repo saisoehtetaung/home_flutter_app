@@ -126,6 +126,7 @@ create index monthly_balances_household_month_idx on public.monthly_account_bala
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at = now();
@@ -300,3 +301,8 @@ alter publication supabase_realtime add table public.categories;
 alter publication supabase_realtime add table public.transactions;
 alter publication supabase_realtime add table public.monthly_closures;
 alter publication supabase_realtime add table public.monthly_account_balances;
+
+-- RLS helpers are not public RPC endpoints; authenticated users still need EXECUTE for policies.
+revoke execute on function public.is_household_member(uuid) from anon;
+revoke execute on function public.is_household_owner(uuid) from anon;
+revoke execute on function public.is_month_open(uuid, text) from anon;

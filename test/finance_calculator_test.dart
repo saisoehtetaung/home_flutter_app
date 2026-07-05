@@ -93,6 +93,86 @@ void main() {
     });
   });
 
+  group('listMonthsInclusive', () {
+    test('lists months across a year boundary', () {
+      expect(
+        listMonthsInclusive('2026-11', '2027-01'),
+        ['2026-11', '2026-12', '2027-01'],
+      );
+    });
+
+    test('returns a single month when start and end match', () {
+      expect(listMonthsInclusive('2026-07', '2026-07'), ['2026-07']);
+    });
+  });
+
+  group('closeMonthsThrough', () {
+    const accounts = [
+      FinanceAccountRef(
+        id: 'cash',
+        name: 'Cash',
+        type: FinanceAccountType.cash,
+      ),
+    ];
+
+    test('chains opening balances across multiple months', () {
+      final result = closeMonthsThrough(
+        startMonth: '2026-04',
+        throughMonth: '2026-06',
+        accounts: accounts,
+        openingBalances: const {'cash': 1000},
+        transactions: const [
+          FinanceTransactionEntry(
+            id: 'apr-income',
+            type: FinanceTransactionType.income,
+            month: '2026-04',
+            amountMinor: 100,
+            accountId: 'cash',
+            categoryId: 'salary',
+          ),
+          FinanceTransactionEntry(
+            id: 'may-expense',
+            type: FinanceTransactionType.expense,
+            month: '2026-05',
+            amountMinor: 50,
+            accountId: 'cash',
+            categoryId: 'food',
+          ),
+          FinanceTransactionEntry(
+            id: 'jun-income',
+            type: FinanceTransactionType.income,
+            month: '2026-06',
+            amountMinor: 200,
+            accountId: 'cash',
+            categoryId: 'salary',
+          ),
+        ],
+      );
+
+      expect(result.closedMonths.length, 3);
+      expect(result.closedMonths[0].closedMonth, '2026-04');
+      expect(result.closedMonths[0].nextOpeningBalances['cash'], 1100);
+      expect(result.closedMonths[1].closedBalances.first.closingBalanceMinor, 1050);
+      expect(result.closedMonths[2].closedBalances.first.closingBalanceMinor, 1250);
+      expect(result.nextMonth, '2026-07');
+      expect(result.closedMonths.last.nextOpeningBalances['cash'], 1250);
+    });
+
+    test('closes a month with no transactions using zero movement', () {
+      final result = closeMonthsThrough(
+        startMonth: '2026-08',
+        throughMonth: '2026-08',
+        accounts: accounts,
+        openingBalances: const {'cash': 500},
+        transactions: const [],
+      );
+
+      expect(result.closedMonths.length, 1);
+      expect(result.closedMonths.single.closedBalances.first.closingBalanceMinor, 500);
+      expect(result.nextMonth, '2026-09');
+    });
+  });
+
   group('throwIfMonthClosed', () {
     test('blocks edits for closed months', () {
       expect(() => throwIfMonthClosed(isClosed: true), throwsStateError);

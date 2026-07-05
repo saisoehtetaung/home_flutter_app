@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/remote/supabase_client.dart';
 import '../data/sync/remote_sync_service.dart';
 import '../features/accounts/accounts_screen.dart';
 import '../features/auth/auth_screen.dart';
@@ -16,7 +17,7 @@ import '../features/transactions/transactions_screen.dart';
 final appRouter = GoRouter(
   refreshListenable: authRefreshNotifier,
   redirect: (context, state) {
-    if (!Supabase.instance.isInitialized) {
+    if (!isSupabaseInitialized) {
       return null;
     }
 

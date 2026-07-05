@@ -299,17 +299,17 @@ final remoteSyncServiceProvider = Provider<RemoteSyncService>((ref) {
 
 /// Notifies [GoRouter] when Supabase auth state changes.
 class AuthRefreshNotifier extends ChangeNotifier {
-  /// Creates an auth refresh notifier.
-  AuthRefreshNotifier() {
-    if (!Supabase.instance.isInitialized) {
+  StreamSubscription<AuthState>? _subscription;
+
+  /// Starts listening after [initializeSupabaseIfConfigured] completes.
+  void attachIfReady() {
+    if (!isSupabaseInitialized || _subscription != null) {
       return;
     }
     _subscription = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
       notifyListeners();
     });
   }
-
-  StreamSubscription<AuthState>? _subscription;
 
   @override
   void dispose() {

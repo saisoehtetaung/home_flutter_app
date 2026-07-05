@@ -18,18 +18,14 @@ final currentUserIdProvider = Provider<String?>((ref) {
 
 /// Returns true when Supabase auth has an active session.
 final isAuthenticatedProvider = Provider<bool>((ref) {
-  if (!ref.watch(appSupabaseClientProvider).isConfigured) {
+  final remote = ref.watch(appSupabaseClientProvider);
+  if (!remote.isAvailable) {
     return true;
   }
   final authState = ref.watch(authStateProvider);
   return authState.maybeWhen(
     data: (state) => state.session != null,
-    orElse: () {
-      if (!Supabase.instance.isInitialized) {
-        return false;
-      }
-      return Supabase.instance.client.auth.currentSession != null;
-    },
+    orElse: () => remote.currentUserId != null,
   );
 });
 

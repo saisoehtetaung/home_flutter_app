@@ -15,7 +15,7 @@
 7. The shopping list screen confirms grocery trips as Grocery Shopping expenses.
 8. Local writes enqueue to `sync_queue_items`, upload to Supabase when online, and other devices receive updates through Supabase Realtime streams.
 9. The dashboard shows realtime local totals for the current month.
-10. The user closes a month after reviewing balances.
+10. The user selects a through month on the month close screen. All open months from the last close (or earliest transaction month) through that month are recalculated and closed in one step. Closed months become read-only and balances carry forward.
 11. Navigation uses a push stack. Only the dashboard exits the app on back.
 
 ## Supabase Setup

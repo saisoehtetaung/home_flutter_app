@@ -6,6 +6,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/supabase_config.dart';
 
+/// Whether [Supabase.initialize] completed successfully in this app session.
+///
+/// Do not use [Supabase.instance.isInitialized]; accessing [Supabase.instance]
+/// throws before initialization.
+bool isSupabaseInitialized = false;
+
 /// Supabase runtime configuration loaded from `--dart-define` values.
 class AppSupabaseConfig {
   /// Creates Supabase configuration.
@@ -52,6 +58,7 @@ Future<void> initializeSupabaseIfConfigured([
     url: resolvedConfig.url,
     publishableKey: resolvedConfig.publishableKey,
   );
+  isSupabaseInitialized = true;
 }
 
 /// Thin wrapper around Supabase APIs used by repositories and sync logic.
@@ -62,14 +69,17 @@ class AppSupabaseClient {
   /// Supabase configuration.
   final AppSupabaseConfig config;
 
-  /// Returns true when Supabase can be used.
+  /// Returns true when Supabase credentials are present at build time.
   bool get isConfigured => config.isConfigured;
+
+  /// Returns true when Supabase was initialized and can be used.
+  bool get isAvailable => config.isConfigured && isSupabaseInitialized;
 
   SupabaseClient get _client => Supabase.instance.client;
 
   /// Current authenticated user id, if signed in.
   String? get currentUserId {
-    if (!isConfigured) {
+    if (!isAvailable) {
       return null;
     }
     return _client.auth.currentUser?.id;
@@ -77,7 +87,7 @@ class AppSupabaseClient {
 
   /// Watches auth state changes.
   Stream<AuthState> get authStateChanges {
-    if (!isConfigured) {
+    if (!isAvailable) {
       return const Stream<AuthState>.empty();
     }
     return _client.auth.onAuthStateChange;
@@ -88,6 +98,9 @@ class AppSupabaseClient {
     required String email,
     required String password,
   }) {
+    if (!isAvailable) {
+      throw StateError('Supabase is not configured or initialized.');
+    }
     return _client.auth.signInWithPassword(email: email, password: password);
   }
 
@@ -96,11 +109,17 @@ class AppSupabaseClient {
     required String email,
     required String password,
   }) {
+    if (!isAvailable) {
+      throw StateError('Supabase is not configured or initialized.');
+    }
     return _client.auth.signUp(email: email, password: password);
   }
 
   /// Signs out the current user.
   Future<void> signOut() {
+    if (!isAvailable) {
+      return Future<void>.value();
+    }
     return _client.auth.signOut();
   }
 
@@ -109,7 +128,7 @@ class AppSupabaseClient {
     required String tableName,
     required String payloadJson,
   }) async {
-    if (!isConfigured) {
+    if (!isAvailable) {
       return;
     }
 
@@ -126,7 +145,7 @@ class AppSupabaseClient {
     required String tableName,
     required Map<String, Object?> filters,
   }) async {
-    if (!isConfigured) {
+    if (!isAvailable) {
       return const [];
     }
 
@@ -148,7 +167,7 @@ class AppSupabaseClient {
     required String column,
     required List<String> values,
   }) async {
-    if (!isConfigured || values.isEmpty) {
+    if (!isAvailable || values.isEmpty) {
       return const [];
     }
 
@@ -161,7 +180,7 @@ class AppSupabaseClient {
     required String tableName,
     required String id,
   }) {
-    if (!isConfigured) {
+    if (!isAvailable) {
       return const Stream<List<Map<String, dynamic>>>.empty();
     }
 
@@ -177,7 +196,7 @@ class AppSupabaseClient {
     required String tableName,
     required String householdId,
   }) {
-    if (!isConfigured) {
+    if (!isAvailable) {
       return const Stream<List<Map<String, dynamic>>>.empty();
     }
 

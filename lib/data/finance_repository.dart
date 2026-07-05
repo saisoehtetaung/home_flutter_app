@@ -409,6 +409,224 @@ class FinanceRepository {
     });
   }
 
+  /// Resolves the first open month that would be closed through [throughMonth].
+  Future<String> resolveMonthCloseStartMonth({
+    required String householdId,
+    required String throughMonth,
+  }) async {
+    final lastClosed = await _database.getLastClosedMonth(householdId);
+    if (lastClosed != null) {
+      return getNextMonth(lastClosed);
+    }
+    return await _database.getEarliestTransactionMonth(householdId) ??
+        throughMonth;
+  }
+
+  /// Returns the most recently closed month for a household, if any.
+  Future<String?> getLastClosedMonth(String householdId) {
+    return _database.getLastClosedMonth(householdId);
+  }
+
+  /// Closes every open month from the last close through [throughMonth].
+  Future<BulkMonthCloseResult> closeOpenMonthsThrough({
+    required String householdId,
+    required String throughMonth,
+    required String userId,
+  }) async {
+    final startMonth = await resolveMonthCloseStartMonth(
+      householdId: householdId,
+      throughMonth: throughMonth,
+    );
+
+    if (throughMonth.compareTo(startMonth) < 0) {
+      throw StateError('Select a month on or after $startMonth.');
+    }
+
+    final monthsToClose = listMonthsInclusive(startMonth, throughMonth);
+    for (final month in monthsToClose) {
+      await _throwIfMonthClosed(householdId: householdId, month: month);
+    }
+
+    final accounts = await _database.getAccounts(householdId);
+    final transactions = await _database.getTransactionsInRange(
+      householdId: householdId,
+      startMonth: startMonth,
+      endMonth: throughMonth,
+    );
+    final openingBalances = await _openingBalancesForMonth(
+      householdId: householdId,
+      month: startMonth,
+      accounts: accounts,
+    );
+
+    final accountRefs = [
+      for (final account in accounts)
+        FinanceAccountRef(
+          id: account.id,
+          name: account.name,
+          type: FinanceAccountType.values.byName(account.type),
+        ),
+    ];
+    final transactionEntries = [
+      for (final transaction in transactions)
+        FinanceTransactionEntry(
+          id: transaction.id,
+          type: FinanceTransactionType.values.byName(transaction.type),
+          month: transaction.month,
+          amountMinor: transaction.amountMinor,
+          accountId: transaction.accountId,
+          fromAccountId: transaction.fromAccountId,
+          toAccountId: transaction.toAccountId,
+          categoryId: transaction.categoryId,
+        ),
+    ];
+
+    final result = closeMonthsThrough(
+      startMonth: startMonth,
+      throughMonth: throughMonth,
+      accounts: accountRefs,
+      transactions: transactionEntries,
+      openingBalances: openingBalances,
+    );
+
+    final now = DateTime.now().toUtc();
+    await _database.transaction(() async {
+      for (final monthResult in result.closedMonths) {
+        final month = monthResult.closedMonth;
+        for (final summary in monthResult.closedBalances) {
+          await _persistMonthlyBalance(
+            householdId: householdId,
+            month: month,
+            summary: summary,
+            now: now,
+          );
+          await _persistMonthlyBalance(
+            householdId: householdId,
+            month: monthResult.nextMonth,
+            summary: MonthlyAccountSummary(
+              accountId: summary.accountId,
+              month: monthResult.nextMonth,
+              openingBalanceMinor: summary.closingBalanceMinor,
+              totalIncomeMinor: 0,
+              totalExpenseMinor: 0,
+              transferInMinor: 0,
+              transferOutMinor: 0,
+            ),
+            now: now,
+          );
+        }
+        await _database.upsertMonthlyClosure(
+          MonthlyClosuresCompanion.insert(
+            id: _balanceId(householdId, month, 'closure'),
+            householdId: householdId,
+            month: month,
+            isClosed: true,
+            closedBy: Value(userId),
+            closedAt: Value(now),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      }
+    });
+
+    for (final monthResult in result.closedMonths) {
+      final month = monthResult.closedMonth;
+      for (final summary in monthResult.closedBalances) {
+        await _enqueueMonthlyBalance(
+          householdId: householdId,
+          month: month,
+          summary: summary,
+          now: now,
+        );
+        await _enqueueMonthlyBalance(
+          householdId: householdId,
+          month: monthResult.nextMonth,
+          summary: MonthlyAccountSummary(
+            accountId: summary.accountId,
+            month: monthResult.nextMonth,
+            openingBalanceMinor: summary.closingBalanceMinor,
+            totalIncomeMinor: 0,
+            totalExpenseMinor: 0,
+            transferInMinor: 0,
+            transferOutMinor: 0,
+          ),
+          now: now,
+        );
+      }
+      await _enqueue(
+        'monthly_closures',
+        _balanceId(householdId, month, 'closure'),
+        {
+          'id': _balanceId(householdId, month, 'closure'),
+          'household_id': householdId,
+          'month': month,
+          'is_closed': true,
+          'closed_by': userId,
+          'closed_at': now.toIso8601String(),
+          'created_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+      );
+    }
+
+    return result;
+  }
+
+  /// Previews balances for closing open months through [throughMonth] without saving.
+  Future<BulkMonthCloseResult?> previewOpenMonthsThrough({
+    required String householdId,
+    required String throughMonth,
+  }) async {
+    final startMonth = await resolveMonthCloseStartMonth(
+      householdId: householdId,
+      throughMonth: throughMonth,
+    );
+
+    if (throughMonth.compareTo(startMonth) < 0) {
+      return null;
+    }
+
+    final accounts = await _database.getAccounts(householdId);
+    final transactions = await _database.getTransactionsInRange(
+      householdId: householdId,
+      startMonth: startMonth,
+      endMonth: throughMonth,
+    );
+    final openingBalances = await _openingBalancesForMonth(
+      householdId: householdId,
+      month: startMonth,
+      accounts: accounts,
+    );
+
+    return closeMonthsThrough(
+      startMonth: startMonth,
+      throughMonth: throughMonth,
+      accounts: [
+        for (final account in accounts)
+          FinanceAccountRef(
+            id: account.id,
+            name: account.name,
+            type: FinanceAccountType.values.byName(account.type),
+          ),
+      ],
+      transactions: [
+        for (final transaction in transactions)
+          FinanceTransactionEntry(
+            id: transaction.id,
+            type: FinanceTransactionType.values.byName(transaction.type),
+            month: transaction.month,
+            amountMinor: transaction.amountMinor,
+            accountId: transaction.accountId,
+            fromAccountId: transaction.fromAccountId,
+            toAccountId: transaction.toAccountId,
+            categoryId: transaction.categoryId,
+          ),
+      ],
+      openingBalances: openingBalances,
+    );
+  }
+
   /// Closes a month and carries account closing balances into the next month.
   Future<MonthCloseResult> closeHouseholdMonth({
     required String householdId,
@@ -457,13 +675,13 @@ class FinanceRepository {
     final now = DateTime.now().toUtc();
     await _database.transaction(() async {
       for (final summary in result.closedBalances) {
-        await _saveMonthlyBalance(
+        await _persistMonthlyBalance(
           householdId: householdId,
           month: month,
           summary: summary,
           now: now,
         );
-        await _saveMonthlyBalance(
+        await _persistMonthlyBalance(
           householdId: householdId,
           month: result.nextMonth,
           summary: MonthlyAccountSummary(
@@ -492,6 +710,28 @@ class FinanceRepository {
       );
     });
 
+    for (final summary in result.closedBalances) {
+      await _enqueueMonthlyBalance(
+        householdId: householdId,
+        month: month,
+        summary: summary,
+        now: now,
+      );
+      await _enqueueMonthlyBalance(
+        householdId: householdId,
+        month: result.nextMonth,
+        summary: MonthlyAccountSummary(
+          accountId: summary.accountId,
+          month: result.nextMonth,
+          openingBalanceMinor: summary.closingBalanceMinor,
+          totalIncomeMinor: 0,
+          totalExpenseMinor: 0,
+          transferInMinor: 0,
+          transferOutMinor: 0,
+        ),
+        now: now,
+      );
+    }
     await _enqueue(
       'monthly_closures',
       _balanceId(householdId, month, 'closure'),
@@ -594,7 +834,7 @@ class FinanceRepository {
     };
   }
 
-  Future<void> _saveMonthlyBalance({
+  Future<void> _persistMonthlyBalance({
     required String householdId,
     required String month,
     required MonthlyAccountSummary summary,
@@ -617,6 +857,15 @@ class FinanceRepository {
         updatedAt: now,
       ),
     );
+  }
+
+  Future<void> _enqueueMonthlyBalance({
+    required String householdId,
+    required String month,
+    required MonthlyAccountSummary summary,
+    required DateTime now,
+  }) async {
+    final id = _balanceId(householdId, month, summary.accountId);
     await _enqueue('monthly_account_balances', id, {
       'id': id,
       'household_id': householdId,

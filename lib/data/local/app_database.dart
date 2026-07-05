@@ -142,6 +142,51 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
+  /// Returns the most recently closed month for a household, if any.
+  Future<String?> getLastClosedMonth(String householdId) async {
+    final closures =
+        await (select(monthlyClosures)
+              ..where(
+                (table) =>
+                    table.householdId.equals(householdId) &
+                    table.isClosed.equals(true),
+              )
+              ..orderBy([(table) => OrderingTerm.desc(table.month)]))
+            .get();
+    return closures.isEmpty ? null : closures.first.month;
+  }
+
+  /// Returns the earliest transaction month for a household, if any.
+  Future<String?> getEarliestTransactionMonth(String householdId) async {
+    final transactions =
+        await (select(financeTransactions)
+              ..where(
+                (table) =>
+                    table.householdId.equals(householdId) &
+                    table.deletedAt.isNull(),
+              )
+              ..orderBy([(table) => OrderingTerm.asc(table.month)])
+              ..limit(1))
+            .get();
+    return transactions.isEmpty ? null : transactions.first.month;
+  }
+
+  /// Returns active transactions between two month buckets, inclusive.
+  Future<List<FinanceTransaction>> getTransactionsInRange({
+    required String householdId,
+    required String startMonth,
+    required String endMonth,
+  }) {
+    return (select(financeTransactions)..where(
+          (table) =>
+              table.householdId.equals(householdId) &
+              table.month.isBiggerOrEqualValue(startMonth) &
+              table.month.isSmallerOrEqualValue(endMonth) &
+              table.deletedAt.isNull(),
+        ))
+        .get();
+  }
+
   /// Returns true when a household month has already been closed.
   Future<bool> isMonthClosed({
     required String householdId,

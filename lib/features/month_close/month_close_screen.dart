@@ -5,17 +5,18 @@ import '../../app/app_scaffold.dart';
 import '../../app/auth_providers.dart';
 import '../../app/finance_providers.dart';
 import '../../data/finance_repository.dart';
+import '../../domain/finance_calculator.dart';
 import '../../domain/money_formatter.dart';
 
-/// Screen for previewing and closing a month.
+/// Screen for previewing and closing open months through a selected month.
 class MonthCloseScreen extends ConsumerWidget {
   /// Creates the month close screen.
   const MonthCloseScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = ref.watch(currentMonthProvider);
-    final balancesValue = ref.watch(activeMonthlyBalancesProvider);
+    final throughMonth = ref.watch(monthCloseThroughMonthProvider);
+    final previewValue = ref.watch(monthCloseRangePreviewProvider);
 
     return FinanceAppScaffold(
       title: 'Month Close',
@@ -24,36 +25,90 @@ class MonthCloseScreen extends ConsumerWidget {
         child: ListView(
           children: [
             Text(
-              'Close Month: $month',
+              'Close Open Months',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
             const Text(
-              'After closing, this month becomes read-only and account closing '
-              'balances become next month opening balances.',
+              'All open months from the last close through your selected month '
+              'will be recalculated and closed in one step.',
             ),
             const SizedBox(height: 24),
-            balancesValue.when(
-              data: (balances) => Column(
+            previewValue.when(
+              data: (preview) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final balance in balances)
-                    ListTile(
-                      title: Text(balance.accountId),
-                      subtitle: Text(
-                        'Opening ${formatMoney(balance.openingBalanceMinor)}',
+                  Text(
+                    'Last closed: ${preview.lastClosedMonth ?? 'Never closed'}',
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: () => ref
+                            .read(monthCloseThroughMonthProvider.notifier)
+                            .shiftMonth(-1),
+                        icon: const Icon(Icons.chevron_left),
                       ),
-                      trailing: Text(formatMoney(balance.closingBalanceMinor)),
+                      Expanded(
+                        child: Text(
+                          'Close through: $throughMonth',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => ref
+                            .read(monthCloseThroughMonthProvider.notifier)
+                            .shiftMonth(1),
+                        icon: const Icon(Icons.chevron_right),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (preview.hasMonthsToClose)
+                    Text(
+                      'Will close: ${preview.startMonth} → ${preview.throughMonth} '
+                      '(${preview.monthsToClose.length} month'
+                      '${preview.monthsToClose.length == 1 ? '' : 's'})',
+                    )
+                  else
+                    Text(
+                      'Nothing to close through $throughMonth.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
+                  const SizedBox(height: 24),
+                  if (preview.throughMonthBalances.isNotEmpty) ...[
+                    Text(
+                      'Closing balances for ${preview.throughMonth}',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final balance in preview.throughMonthBalances)
+                      ListTile(
+                        title: Text(balance.accountId),
+                        subtitle: Text(
+                          'Opening ${formatMoney(balance.openingBalanceMinor)}',
+                        ),
+                        trailing: Text(
+                          formatMoney(balance.closingBalanceMinor),
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.lock),
+                    label: const Text('Close Open Months'),
+                    onPressed: preview.hasMonthsToClose
+                        ? () => _confirmAndClose(context, ref, preview)
+                        : null,
+                  ),
                 ],
               ),
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, stackTrace) => Text('$error'),
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              icon: const Icon(Icons.lock),
-              label: const Text('Close This Month'),
-              onPressed: () => _closeMonth(context, ref),
             ),
           ],
         ),
@@ -61,24 +116,70 @@ class MonthCloseScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _closeMonth(BuildContext context, WidgetRef ref) async {
+  Future<void> _confirmAndClose(
+    BuildContext context,
+    WidgetRef ref,
+    MonthCloseRangePreview preview,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Close open months?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'This will close ${preview.monthsToClose.length} month'
+              '${preview.monthsToClose.length == 1 ? '' : 's'}:',
+            ),
+            const SizedBox(height: 8),
+            for (final month in preview.monthsToClose) Text('• $month'),
+            const SizedBox(height: 12),
+            const Text(
+              'Closed months become read-only and balances carry forward.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+
     try {
       final householdId = await ref.read(activeHouseholdIdProvider.future);
-      final month = ref.read(currentMonthProvider);
+      final throughMonth = ref.read(monthCloseThroughMonthProvider);
       final result = await ref
           .read(financeRepositoryProvider)
-          .closeHouseholdMonth(
+          .closeOpenMonthsThrough(
             householdId: householdId,
-            month: month,
+            throughMonth: throughMonth,
             userId: ref.read(requiredUserIdProvider),
           );
       if (!context.mounted) {
         return;
       }
+      ref.invalidate(monthCloseRangePreviewProvider);
+      ref.invalidate(lastClosedMonthProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Closed $month. ${result.nextMonth} opening balances are ready.',
+            result.startMonth == result.throughMonth
+                ? 'Closed ${result.throughMonth}. ${result.nextMonth} opening balances are ready.'
+                : 'Closed ${result.startMonth} through ${result.throughMonth}. '
+                      '${result.nextMonth} opening balances are ready.',
           ),
         ),
       );

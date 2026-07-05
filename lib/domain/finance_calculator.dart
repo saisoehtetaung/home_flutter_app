@@ -108,6 +108,58 @@ class MonthlyAccountSummary {
       transferOutMinor;
 }
 
+/// Result of closing multiple months in one catch-up operation.
+class BulkMonthCloseResult {
+  /// Creates a bulk month close result.
+  const BulkMonthCloseResult({
+    required this.startMonth,
+    required this.throughMonth,
+    required this.closedMonths,
+  });
+
+  /// First month that was closed in this operation.
+  final String startMonth;
+
+  /// Last month that was closed in this operation.
+  final String throughMonth;
+
+  /// Per-month close results in chronological order.
+  final List<MonthCloseResult> closedMonths;
+
+  /// Month that receives opening balances after the last closed month.
+  String get nextMonth => closedMonths.last.nextMonth;
+}
+
+/// Read-only preview for a catch-up month close range.
+class MonthCloseRangePreview {
+  /// Creates a month close range preview.
+  const MonthCloseRangePreview({
+    this.lastClosedMonth,
+    required this.startMonth,
+    required this.throughMonth,
+    required this.monthsToClose,
+    required this.throughMonthBalances,
+  });
+
+  /// Most recently closed month, if any.
+  final String? lastClosedMonth;
+
+  /// First open month that would be closed.
+  final String startMonth;
+
+  /// Selected end month for the close operation.
+  final String throughMonth;
+
+  /// Months that would be closed, in chronological order.
+  final List<String> monthsToClose;
+
+  /// Projected closing balances for [throughMonth].
+  final List<MonthlyAccountSummary> throughMonthBalances;
+
+  /// Whether there is at least one month to close.
+  bool get hasMonthsToClose => monthsToClose.isNotEmpty;
+}
+
 /// Result of closing a month.
 class MonthCloseResult {
   /// Creates a month close result.
@@ -213,6 +265,68 @@ MonthCloseResult closeMonth({
       for (final summary in closedBalances)
         summary.accountId: summary.closingBalanceMinor,
     },
+  );
+}
+
+/// Returns inclusive month keys from [startMonth] through [endMonth].
+List<String> listMonthsInclusive(String startMonth, String endMonth) {
+  if (endMonth.compareTo(startMonth) < 0) {
+    throw ArgumentError.value(
+      endMonth,
+      'endMonth',
+      'Must be on or after $startMonth.',
+    );
+  }
+
+  final months = <String>[];
+  var current = startMonth;
+  while (true) {
+    months.add(current);
+    if (current == endMonth) {
+      break;
+    }
+    current = getNextMonth(current);
+  }
+  return months;
+}
+
+/// Closes every month from [startMonth] through [throughMonth] in order.
+///
+/// Each month's closing balances become the next month's opening balances.
+BulkMonthCloseResult closeMonthsThrough({
+  required String startMonth,
+  required String throughMonth,
+  required List<FinanceAccountRef> accounts,
+  required List<FinanceTransactionEntry> transactions,
+  required Map<String, int> openingBalances,
+}) {
+  if (throughMonth.compareTo(startMonth) < 0) {
+    throw ArgumentError.value(
+      throughMonth,
+      'throughMonth',
+      'Must be on or after $startMonth.',
+    );
+  }
+
+  final months = listMonthsInclusive(startMonth, throughMonth);
+  final results = <MonthCloseResult>[];
+  var currentOpeningBalances = Map<String, int>.from(openingBalances);
+
+  for (final month in months) {
+    final result = closeMonth(
+      month: month,
+      accounts: accounts,
+      transactions: transactions,
+      openingBalances: currentOpeningBalances,
+    );
+    results.add(result);
+    currentOpeningBalances = result.nextOpeningBalances;
+  }
+
+  return BulkMonthCloseResult(
+    startMonth: startMonth,
+    throughMonth: throughMonth,
+    closedMonths: results,
   );
 }
 
