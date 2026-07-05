@@ -1,0 +1,679 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../domain/finance_calculator.dart';
+import 'local/app_database.dart';
+import 'local/database_provider.dart';
+import 'sync/sync_service.dart';
+
+/// Default grocery shopping category name used by the shopping list flow.
+const groceryShoppingCategoryName = 'Grocery Shopping';
+
+/// Local-first repository for finance app use cases.
+class FinanceRepository {
+  /// Creates a finance repository.
+  FinanceRepository(this._database, [this._syncService]);
+
+  final AppDatabase _database;
+  final SyncService? _syncService;
+  final Uuid _uuid = const Uuid();
+
+  /// Ensures a starter household exists for the signed-in user.
+  Future<String> ensureLocalHousehold({required String userId}) async {
+    final households = await _database.getHouseholds();
+    if (households.isNotEmpty) {
+      return households.first.id;
+    }
+
+    return createHouseholdWithOwner(
+      name: 'My Household',
+      ownerId: userId,
+      ownerRole: 'owner',
+    );
+  }
+
+  /// Creates a household, owner membership, and default finance setup.
+  Future<String> createHouseholdWithOwner({
+    required String name,
+    required String ownerId,
+    required String ownerRole,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final householdId = _uuid.v4();
+    final memberId = _uuid.v4();
+
+    await _database.transaction(() async {
+      await _database.upsertHousehold(
+        HouseholdsCompanion.insert(
+          id: householdId,
+          name: name,
+          ownerId: ownerId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await _database.upsertHouseholdMember(
+        HouseholdMembersCompanion.insert(
+          id: memberId,
+          householdId: householdId,
+          userId: ownerId,
+          role: ownerRole,
+          joinedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await _enqueue('households', householdId, {
+        'id': householdId,
+        'name': name,
+        'owner_id': ownerId,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      });
+      await _enqueue('household_members', memberId, {
+        'id': memberId,
+        'household_id': householdId,
+        'user_id': ownerId,
+        'role': ownerRole,
+        'joined_at': now.toIso8601String(),
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      });
+      await _seedDefaultAccountsAndCategories(
+        householdId: householdId,
+        userId: ownerId,
+        now: now,
+      );
+    });
+
+    return householdId;
+  }
+
+  /// Adds a new account.
+  Future<String> addAccount({
+    required String householdId,
+    required String name,
+    required FinanceAccountType type,
+    required String userId,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await _database.upsertAccount(
+      AccountsCompanion.insert(
+        id: id,
+        householdId: householdId,
+        name: name,
+        type: type.name,
+        isActive: true,
+        createdBy: userId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await _enqueue('accounts', id, {
+      'id': id,
+      'household_id': householdId,
+      'name': name,
+      'type': type.name,
+      'is_active': true,
+      'created_by': userId,
+      'created_at': now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  /// Adds a new income or expense category.
+  Future<String> addCategory({
+    required String householdId,
+    required String name,
+    required FinanceCategoryType type,
+    required String userId,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await _database.upsertCategory(
+      CategoriesCompanion.insert(
+        id: id,
+        householdId: householdId,
+        name: name,
+        type: type.name,
+        isActive: true,
+        createdBy: userId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await _enqueue('categories', id, {
+      'id': id,
+      'household_id': householdId,
+      'name': name,
+      'type': type.name,
+      'is_active': true,
+      'created_by': userId,
+      'created_at': now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  /// Adds an income or expense transaction in an open month.
+  Future<String> addIncomeOrExpenseTransaction({
+    required String householdId,
+    required FinanceTransactionType type,
+    required DateTime occurredOn,
+    required int amountMinor,
+    required String accountId,
+    required String categoryId,
+    required String userId,
+    String? note,
+  }) async {
+    if (type == FinanceTransactionType.transfer) {
+      throw ArgumentError('Use addTransferTransaction for transfers.');
+    }
+
+    final month = monthKeyFromDate(occurredOn);
+    await _throwIfMonthClosed(householdId: householdId, month: month);
+
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await _database.upsertFinanceTransaction(
+      FinanceTransactionsCompanion.insert(
+        id: id,
+        householdId: householdId,
+        type: type.name,
+        occurredOn: occurredOn,
+        month: month,
+        amountMinor: amountMinor,
+        accountId: Value(accountId),
+        categoryId: Value(categoryId),
+        note: Value(note),
+        createdBy: userId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await _enqueue('transactions', id, {
+      'id': id,
+      'household_id': householdId,
+      'type': type.name,
+      'occurred_on': occurredOn.toIso8601String().split('T').first,
+      'month': month,
+      'amount_minor': amountMinor,
+      'account_id': accountId,
+      'category_id': categoryId,
+      'note': note,
+      'created_by': userId,
+      'created_at': now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  /// Adds a transfer between two accounts in an open month.
+  Future<String> addTransferTransaction({
+    required String householdId,
+    required DateTime occurredOn,
+    required int amountMinor,
+    required String fromAccountId,
+    required String toAccountId,
+    required String userId,
+    String? note,
+  }) async {
+    if (fromAccountId == toAccountId) {
+      throw ArgumentError('Transfer accounts must be different.');
+    }
+
+    final month = monthKeyFromDate(occurredOn);
+    await _throwIfMonthClosed(householdId: householdId, month: month);
+
+    final now = DateTime.now().toUtc();
+    final id = _uuid.v4();
+    await _database.upsertFinanceTransaction(
+      FinanceTransactionsCompanion.insert(
+        id: id,
+        householdId: householdId,
+        type: FinanceTransactionType.transfer.name,
+        occurredOn: occurredOn,
+        month: month,
+        amountMinor: amountMinor,
+        fromAccountId: Value(fromAccountId),
+        toAccountId: Value(toAccountId),
+        note: Value(note),
+        createdBy: userId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await _enqueue('transactions', id, {
+      'id': id,
+      'household_id': householdId,
+      'type': FinanceTransactionType.transfer.name,
+      'occurred_on': occurredOn.toIso8601String().split('T').first,
+      'month': month,
+      'amount_minor': amountMinor,
+      'from_account_id': fromAccountId,
+      'to_account_id': toAccountId,
+      'note': note,
+      'created_by': userId,
+      'created_at': now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    });
+    return id;
+  }
+
+  /// Ensures a category exists and returns its id.
+  Future<String> ensureCategoryByName({
+    required String householdId,
+    required String name,
+    required FinanceCategoryType type,
+    required String userId,
+  }) async {
+    final categories = await _database.getCategories(householdId);
+    for (final category in categories) {
+      if (category.name == name && category.type == type.name) {
+        return category.id;
+      }
+    }
+    return addCategory(
+      householdId: householdId,
+      name: name,
+      type: type,
+      userId: userId,
+    );
+  }
+
+  /// Updates an income or expense transaction in an open month.
+  Future<void> updateIncomeOrExpenseTransaction({
+    required String transactionId,
+    required String householdId,
+    required FinanceTransactionType type,
+    required DateTime occurredOn,
+    required int amountMinor,
+    required String accountId,
+    required String categoryId,
+    required String userId,
+    String? note,
+  }) async {
+    if (type == FinanceTransactionType.transfer) {
+      throw ArgumentError('Use updateTransferTransaction for transfers.');
+    }
+
+    final existing = await _database.getTransactionById(transactionId);
+    if (existing == null) {
+      throw StateError('Transaction not found.');
+    }
+
+    final month = monthKeyFromDate(occurredOn);
+    await _throwIfMonthClosed(householdId: householdId, month: existing.month);
+    if (month != existing.month) {
+      await _throwIfMonthClosed(householdId: householdId, month: month);
+    }
+
+    final now = DateTime.now().toUtc();
+    await _database.upsertFinanceTransaction(
+      FinanceTransactionsCompanion(
+        id: Value(transactionId),
+        householdId: Value(householdId),
+        type: Value(type.name),
+        occurredOn: Value(occurredOn),
+        month: Value(month),
+        amountMinor: Value(amountMinor),
+        accountId: Value(accountId),
+        fromAccountId: const Value(null),
+        toAccountId: const Value(null),
+        categoryId: Value(categoryId),
+        note: Value(note),
+        createdBy: Value(existing.createdBy),
+        createdAt: Value(existing.createdAt),
+        updatedAt: Value(now),
+      ),
+    );
+    await _enqueue('transactions', transactionId, {
+      'id': transactionId,
+      'household_id': householdId,
+      'type': type.name,
+      'occurred_on': occurredOn.toIso8601String().split('T').first,
+      'month': month,
+      'amount_minor': amountMinor,
+      'account_id': accountId,
+      'category_id': categoryId,
+      'note': note,
+      'created_by': existing.createdBy,
+      'created_at': existing.createdAt.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    });
+  }
+
+  /// Updates a transfer transaction in an open month.
+  Future<void> updateTransferTransaction({
+    required String transactionId,
+    required String householdId,
+    required DateTime occurredOn,
+    required int amountMinor,
+    required String fromAccountId,
+    required String toAccountId,
+    required String userId,
+    String? note,
+  }) async {
+    if (fromAccountId == toAccountId) {
+      throw ArgumentError('Transfer accounts must be different.');
+    }
+
+    final existing = await _database.getTransactionById(transactionId);
+    if (existing == null) {
+      throw StateError('Transaction not found.');
+    }
+
+    final month = monthKeyFromDate(occurredOn);
+    await _throwIfMonthClosed(householdId: householdId, month: existing.month);
+    if (month != existing.month) {
+      await _throwIfMonthClosed(householdId: householdId, month: month);
+    }
+
+    final now = DateTime.now().toUtc();
+    await _database.upsertFinanceTransaction(
+      FinanceTransactionsCompanion(
+        id: Value(transactionId),
+        householdId: Value(householdId),
+        type: Value(FinanceTransactionType.transfer.name),
+        occurredOn: Value(occurredOn),
+        month: Value(month),
+        amountMinor: Value(amountMinor),
+        accountId: const Value(null),
+        fromAccountId: Value(fromAccountId),
+        toAccountId: Value(toAccountId),
+        categoryId: const Value(null),
+        note: Value(note),
+        createdBy: Value(existing.createdBy),
+        createdAt: Value(existing.createdAt),
+        updatedAt: Value(now),
+      ),
+    );
+    await _enqueue('transactions', transactionId, {
+      'id': transactionId,
+      'household_id': householdId,
+      'type': FinanceTransactionType.transfer.name,
+      'occurred_on': occurredOn.toIso8601String().split('T').first,
+      'month': month,
+      'amount_minor': amountMinor,
+      'from_account_id': fromAccountId,
+      'to_account_id': toAccountId,
+      'note': note,
+      'created_by': existing.createdBy,
+      'created_at': existing.createdAt.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    });
+  }
+
+  /// Closes a month and carries account closing balances into the next month.
+  Future<MonthCloseResult> closeHouseholdMonth({
+    required String householdId,
+    required String month,
+    required String userId,
+  }) async {
+    await _throwIfMonthClosed(householdId: householdId, month: month);
+
+    final accounts = await _database.getAccounts(householdId);
+    final transactions = await _database.getTransactions(
+      householdId: householdId,
+      month: month,
+    );
+    final openingBalances = await _openingBalancesForMonth(
+      householdId: householdId,
+      month: month,
+      accounts: accounts,
+    );
+
+    final result = closeMonth(
+      month: month,
+      accounts: [
+        for (final account in accounts)
+          FinanceAccountRef(
+            id: account.id,
+            name: account.name,
+            type: FinanceAccountType.values.byName(account.type),
+          ),
+      ],
+      transactions: [
+        for (final transaction in transactions)
+          FinanceTransactionEntry(
+            id: transaction.id,
+            type: FinanceTransactionType.values.byName(transaction.type),
+            month: transaction.month,
+            amountMinor: transaction.amountMinor,
+            accountId: transaction.accountId,
+            fromAccountId: transaction.fromAccountId,
+            toAccountId: transaction.toAccountId,
+            categoryId: transaction.categoryId,
+          ),
+      ],
+      openingBalances: openingBalances,
+    );
+
+    final now = DateTime.now().toUtc();
+    await _database.transaction(() async {
+      for (final summary in result.closedBalances) {
+        await _saveMonthlyBalance(
+          householdId: householdId,
+          month: month,
+          summary: summary,
+          now: now,
+        );
+        await _saveMonthlyBalance(
+          householdId: householdId,
+          month: result.nextMonth,
+          summary: MonthlyAccountSummary(
+            accountId: summary.accountId,
+            month: result.nextMonth,
+            openingBalanceMinor: summary.closingBalanceMinor,
+            totalIncomeMinor: 0,
+            totalExpenseMinor: 0,
+            transferInMinor: 0,
+            transferOutMinor: 0,
+          ),
+          now: now,
+        );
+      }
+      await _database.upsertMonthlyClosure(
+        MonthlyClosuresCompanion.insert(
+          id: _balanceId(householdId, month, 'closure'),
+          householdId: householdId,
+          month: month,
+          isClosed: true,
+          closedBy: Value(userId),
+          closedAt: Value(now),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
+
+    await _enqueue(
+      'monthly_closures',
+      _balanceId(householdId, month, 'closure'),
+      {
+        'id': _balanceId(householdId, month, 'closure'),
+        'household_id': householdId,
+        'month': month,
+        'is_closed': true,
+        'closed_by': userId,
+        'closed_at': now.toIso8601String(),
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      },
+    );
+
+    return result;
+  }
+
+  Future<void> _seedDefaultAccountsAndCategories({
+    required String householdId,
+    required String userId,
+    required DateTime now,
+  }) async {
+    for (final account in [
+      ('Cash', FinanceAccountType.cash),
+      ('KPay', FinanceAccountType.kpay),
+      ('Banking', FinanceAccountType.banking),
+    ]) {
+      final id = _uuid.v4();
+      await _database.upsertAccount(
+        AccountsCompanion.insert(
+          id: id,
+          householdId: householdId,
+          name: account.$1,
+          type: account.$2.name,
+          isActive: true,
+          createdBy: userId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await _enqueue('accounts', id, {
+        'id': id,
+        'household_id': householdId,
+        'name': account.$1,
+        'type': account.$2.name,
+        'is_active': true,
+        'created_by': userId,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      });
+    }
+
+    for (final category in [
+      ('Salary', FinanceCategoryType.income),
+      ('Food', FinanceCategoryType.expense),
+      ('Transport', FinanceCategoryType.expense),
+      ('Bills', FinanceCategoryType.expense),
+      (groceryShoppingCategoryName, FinanceCategoryType.expense),
+    ]) {
+      final id = _uuid.v4();
+      await _database.upsertCategory(
+        CategoriesCompanion.insert(
+          id: id,
+          householdId: householdId,
+          name: category.$1,
+          type: category.$2.name,
+          isActive: true,
+          createdBy: userId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await _enqueue('categories', id, {
+        'id': id,
+        'household_id': householdId,
+        'name': category.$1,
+        'type': category.$2.name,
+        'is_active': true,
+        'created_by': userId,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      });
+    }
+  }
+
+  Future<Map<String, int>> _openingBalancesForMonth({
+    required String householdId,
+    required String month,
+    required List<Account> accounts,
+  }) async {
+    final balances = await _database.getMonthlyBalances(
+      householdId: householdId,
+      month: month,
+    );
+    return {
+      for (final account in accounts) account.id: 0,
+      for (final balance in balances)
+        balance.accountId: balance.openingBalanceMinor,
+    };
+  }
+
+  Future<void> _saveMonthlyBalance({
+    required String householdId,
+    required String month,
+    required MonthlyAccountSummary summary,
+    required DateTime now,
+  }) async {
+    final id = _balanceId(householdId, month, summary.accountId);
+    await _database.upsertMonthlyAccountBalance(
+      MonthlyAccountBalancesCompanion.insert(
+        id: id,
+        householdId: householdId,
+        accountId: summary.accountId,
+        month: month,
+        openingBalanceMinor: summary.openingBalanceMinor,
+        totalIncomeMinor: summary.totalIncomeMinor,
+        totalExpenseMinor: summary.totalExpenseMinor,
+        transferInMinor: summary.transferInMinor,
+        transferOutMinor: summary.transferOutMinor,
+        closingBalanceMinor: summary.closingBalanceMinor,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await _enqueue('monthly_account_balances', id, {
+      'id': id,
+      'household_id': householdId,
+      'account_id': summary.accountId,
+      'month': month,
+      'opening_balance_minor': summary.openingBalanceMinor,
+      'total_income_minor': summary.totalIncomeMinor,
+      'total_expense_minor': summary.totalExpenseMinor,
+      'transfer_in_minor': summary.transferInMinor,
+      'transfer_out_minor': summary.transferOutMinor,
+      'closing_balance_minor': summary.closingBalanceMinor,
+      'created_at': now.toIso8601String(),
+      'updated_at': now.toIso8601String(),
+    });
+  }
+
+  Future<void> _throwIfMonthClosed({
+    required String householdId,
+    required String month,
+  }) async {
+    final isClosed = await _database.isMonthClosed(
+      householdId: householdId,
+      month: month,
+    );
+    throwIfMonthClosed(isClosed: isClosed);
+  }
+
+  Future<void> _enqueue(
+    String tableName,
+    String recordId,
+    Map<String, Object?> payload,
+  ) async {
+    final now = DateTime.now().toUtc();
+    await _database.enqueueSyncItem(
+      SyncQueueItemsCompanion.insert(
+        id: _uuid.v4(),
+        remoteTableName: tableName,
+        recordId: recordId,
+        operation: 'upsert',
+        payloadJson: jsonEncode(payload),
+        createdAt: now,
+      ),
+    );
+    if (_syncService != null) {
+      await _syncService.processPendingQueue();
+    }
+  }
+
+  String _balanceId(String householdId, String month, String accountId) {
+    return '$householdId-$month-$accountId';
+  }
+}
+
+/// Provides the finance repository.
+final financeRepositoryProvider = Provider<FinanceRepository>((ref) {
+  return FinanceRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(syncServiceProvider),
+  );
+});
