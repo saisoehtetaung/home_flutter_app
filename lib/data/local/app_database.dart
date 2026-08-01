@@ -107,6 +107,40 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
+  /// Returns active household members for a household.
+  Future<List<HouseholdMember>> getHouseholdMembers(String householdId) {
+    return (select(householdMembers)..where(
+          (table) =>
+              table.householdId.equals(householdId) & table.deletedAt.isNull(),
+        ))
+        .get();
+  }
+
+  /// Returns all active transactions for a household.
+  Future<List<FinanceTransaction>> getAllTransactions(String householdId) {
+    return (select(financeTransactions)..where(
+          (table) =>
+              table.householdId.equals(householdId) & table.deletedAt.isNull(),
+        ))
+        .get();
+  }
+
+  /// Returns all monthly closures for a household.
+  Future<List<MonthlyClosure>> getMonthlyClosures(String householdId) {
+    return (select(
+      monthlyClosures,
+    )..where((table) => table.householdId.equals(householdId))).get();
+  }
+
+  /// Returns all monthly account balances for a household.
+  Future<List<MonthlyAccountBalance>> getAllMonthlyBalances(
+    String householdId,
+  ) {
+    return (select(
+      monthlyAccountBalances,
+    )..where((table) => table.householdId.equals(householdId))).get();
+  }
+
   /// Returns active accounts for balance calculations.
   Future<List<Account>> getAccounts(String householdId) {
     return (select(accounts)..where(

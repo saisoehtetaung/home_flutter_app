@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../finance_repository.dart';
 import '../local/app_database.dart';
 import '../local/database_provider.dart';
 import '../remote/supabase_client.dart';
@@ -45,7 +46,23 @@ class RemoteSyncService {
 
     await reset();
     await pullRemoteData(userId);
-    await _syncService.processPendingQueue();
+
+    final remoteMembers = await _remote.fetchRows(
+      tableName: 'household_members',
+      filters: {'user_id': userId},
+    );
+    if (remoteMembers.isEmpty) {
+      final localHouseholds = await _database.getHouseholds();
+      final repository = FinanceRepository(_database, _syncService);
+      for (final household in localHouseholds) {
+        await repository.requeueHouseholdForSync(
+          household.id,
+          processImmediately: false,
+        );
+      }
+      // Unblock membership before the rest of the queue.
+      await _syncService.processPendingQueue(foundationOnly: true);
+    }
 
     final householdId = await _resolveActiveHouseholdId(userId);
     if (householdId != null) {
@@ -54,6 +71,9 @@ class RemoteSyncService {
 
     _bootstrappedUserId = userId;
     _startConnectivityListener();
+
+    // Upload remaining rows in the background so the UI is not stuck on loading.
+    unawaited(_syncService.processPendingQueue());
   }
 
   /// Pulls all household-scoped rows visible to the signed-in user.

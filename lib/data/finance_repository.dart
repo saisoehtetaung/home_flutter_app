@@ -66,22 +66,34 @@ class FinanceRepository {
           updatedAt: now,
         ),
       );
-      await _enqueue('households', householdId, {
-        'id': householdId,
-        'name': name,
-        'owner_id': ownerId,
-        'created_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
-      });
-      await _enqueue('household_members', memberId, {
-        'id': memberId,
-        'household_id': householdId,
-        'user_id': ownerId,
-        'role': ownerRole,
-        'joined_at': now.toIso8601String(),
-        'created_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
-      });
+      // Queue only inside the transaction; upload after commit so dependents
+      // never sync before the household row exists locally and remotely.
+      await _enqueue(
+        'households',
+        householdId,
+        {
+          'id': householdId,
+          'name': name,
+          'owner_id': ownerId,
+          'created_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+        processImmediately: false,
+      );
+      await _enqueue(
+        'household_members',
+        memberId,
+        {
+          'id': memberId,
+          'household_id': householdId,
+          'user_id': ownerId,
+          'role': ownerRole,
+          'joined_at': now.toIso8601String(),
+          'created_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+        processImmediately: false,
+      );
       await _seedDefaultAccountsAndCategories(
         householdId: householdId,
         userId: ownerId,
@@ -89,6 +101,7 @@ class FinanceRepository {
       );
     });
 
+    await _syncService?.processPendingQueue();
     return householdId;
   }
 
@@ -773,16 +786,21 @@ class FinanceRepository {
           updatedAt: now,
         ),
       );
-      await _enqueue('accounts', id, {
-        'id': id,
-        'household_id': householdId,
-        'name': account.$1,
-        'type': account.$2.name,
-        'is_active': true,
-        'created_by': userId,
-        'created_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
-      });
+      await _enqueue(
+        'accounts',
+        id,
+        {
+          'id': id,
+          'household_id': householdId,
+          'name': account.$1,
+          'type': account.$2.name,
+          'is_active': true,
+          'created_by': userId,
+          'created_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+        processImmediately: false,
+      );
     }
 
     for (final category in [
@@ -805,16 +823,197 @@ class FinanceRepository {
           updatedAt: now,
         ),
       );
-      await _enqueue('categories', id, {
-        'id': id,
-        'household_id': householdId,
-        'name': category.$1,
-        'type': category.$2.name,
-        'is_active': true,
-        'created_by': userId,
-        'created_at': now.toIso8601String(),
-        'updated_at': now.toIso8601String(),
-      });
+      await _enqueue(
+        'categories',
+        id,
+        {
+          'id': id,
+          'household_id': householdId,
+          'name': category.$1,
+          'type': category.$2.name,
+          'is_active': true,
+          'created_by': userId,
+          'created_at': now.toIso8601String(),
+          'updated_at': now.toIso8601String(),
+        },
+        processImmediately: false,
+      );
+    }
+  }
+
+  /// Re-queues all local rows for [householdId] so they can be uploaded again.
+  Future<void> requeueHouseholdForSync(
+    String householdId, {
+    bool processImmediately = true,
+  }) async {
+    final households = await _database.getHouseholds();
+    final household =
+        households.where((row) => row.id == householdId).firstOrNull;
+    if (household == null) {
+      return;
+    }
+
+    final members = await _database.getHouseholdMembers(householdId);
+    final accounts = await _database.getAccounts(householdId);
+    final categories = await _database.getCategories(householdId);
+    final transactions = await _database.getAllTransactions(householdId);
+    final closures = await _database.getMonthlyClosures(householdId);
+    final balances = await _database.getAllMonthlyBalances(householdId);
+
+    await _enqueue(
+      'households',
+      household.id,
+      {
+        'id': household.id,
+        'name': household.name,
+        'owner_id': household.ownerId,
+        'created_at': household.createdAt.toIso8601String(),
+        'updated_at': household.updatedAt.toIso8601String(),
+        if (household.deletedAt != null)
+          'deleted_at': household.deletedAt!.toIso8601String(),
+      },
+      processImmediately: false,
+    );
+
+    for (final member in members) {
+      await _enqueue(
+        'household_members',
+        member.id,
+        {
+          'id': member.id,
+          'household_id': member.householdId,
+          'user_id': member.userId,
+          'role': member.role,
+          'joined_at': member.joinedAt.toIso8601String(),
+          'created_at': member.createdAt.toIso8601String(),
+          'updated_at': member.updatedAt.toIso8601String(),
+          if (member.invitedBy != null) 'invited_by': member.invitedBy,
+          if (member.deletedAt != null)
+            'deleted_at': member.deletedAt!.toIso8601String(),
+        },
+        processImmediately: false,
+      );
+    }
+
+    for (final account in accounts) {
+      await _enqueue(
+        'accounts',
+        account.id,
+        {
+          'id': account.id,
+          'household_id': account.householdId,
+          'name': account.name,
+          'type': account.type,
+          'is_active': account.isActive,
+          'created_by': account.createdBy,
+          'created_at': account.createdAt.toIso8601String(),
+          'updated_at': account.updatedAt.toIso8601String(),
+          if (account.deletedAt != null)
+            'deleted_at': account.deletedAt!.toIso8601String(),
+        },
+        processImmediately: false,
+      );
+    }
+
+    for (final category in categories) {
+      await _enqueue(
+        'categories',
+        category.id,
+        {
+          'id': category.id,
+          'household_id': category.householdId,
+          'name': category.name,
+          'type': category.type,
+          'is_active': category.isActive,
+          'created_by': category.createdBy,
+          'created_at': category.createdAt.toIso8601String(),
+          'updated_at': category.updatedAt.toIso8601String(),
+          if (category.deletedAt != null)
+            'deleted_at': category.deletedAt!.toIso8601String(),
+        },
+        processImmediately: false,
+      );
+    }
+
+    for (final transaction in transactions) {
+      await _enqueue(
+        'transactions',
+        transaction.id,
+        {
+          'id': transaction.id,
+          'household_id': transaction.householdId,
+          'type': transaction.type,
+          'occurred_on':
+              transaction.occurredOn.toIso8601String().split('T').first,
+          'month': transaction.month,
+          'amount_minor': transaction.amountMinor,
+          'account_id': transaction.accountId,
+          'from_account_id': transaction.fromAccountId,
+          'to_account_id': transaction.toAccountId,
+          'category_id': transaction.categoryId,
+          'note': transaction.note,
+          'created_by': transaction.createdBy,
+          'created_at': transaction.createdAt.toIso8601String(),
+          'updated_at': transaction.updatedAt.toIso8601String(),
+          if (transaction.deletedAt != null)
+            'deleted_at': transaction.deletedAt!.toIso8601String(),
+        },
+        processImmediately: false,
+      );
+    }
+
+    for (final balance in balances) {
+      final remoteId = _balanceId(
+        balance.householdId,
+        balance.month,
+        balance.accountId,
+      );
+      await _enqueue(
+        'monthly_account_balances',
+        remoteId,
+        {
+          'id': remoteId,
+          'household_id': balance.householdId,
+          'account_id': balance.accountId,
+          'month': balance.month,
+          'opening_balance_minor': balance.openingBalanceMinor,
+          'total_income_minor': balance.totalIncomeMinor,
+          'total_expense_minor': balance.totalExpenseMinor,
+          'transfer_in_minor': balance.transferInMinor,
+          'transfer_out_minor': balance.transferOutMinor,
+          'closing_balance_minor': balance.closingBalanceMinor,
+          'created_at': balance.createdAt.toIso8601String(),
+          'updated_at': balance.updatedAt.toIso8601String(),
+        },
+        processImmediately: false,
+      );
+    }
+
+    for (final closure in closures) {
+      final remoteId = _balanceId(
+        closure.householdId,
+        closure.month,
+        'closure',
+      );
+      await _enqueue(
+        'monthly_closures',
+        remoteId,
+        {
+          'id': remoteId,
+          'household_id': closure.householdId,
+          'month': closure.month,
+          'is_closed': closure.isClosed,
+          'closed_by': closure.closedBy,
+          'closed_at': closure.closedAt?.toIso8601String(),
+          'created_at': closure.createdAt.toIso8601String(),
+          'updated_at': closure.updatedAt.toIso8601String(),
+        },
+        processImmediately: false,
+      );
+    }
+
+    if (processImmediately) {
+      await _syncService?.processPendingQueue();
     }
   }
 
@@ -896,8 +1095,9 @@ class FinanceRepository {
   Future<void> _enqueue(
     String tableName,
     String recordId,
-    Map<String, Object?> payload,
-  ) async {
+    Map<String, Object?> payload, {
+    bool processImmediately = true,
+  }) async {
     final now = DateTime.now().toUtc();
     await _database.enqueueSyncItem(
       SyncQueueItemsCompanion.insert(
@@ -909,13 +1109,14 @@ class FinanceRepository {
         createdAt: now,
       ),
     );
-    if (_syncService != null) {
+    if (processImmediately && _syncService != null) {
       await _syncService.processPendingQueue();
     }
   }
 
+  /// Deterministic UUID for monthly balance/closure rows (Supabase `id` is uuid).
   String _balanceId(String householdId, String month, String accountId) {
-    return '$householdId-$month-$accountId';
+    return _uuid.v5(Namespace.url.value, '$householdId/$month/$accountId');
   }
 }
 

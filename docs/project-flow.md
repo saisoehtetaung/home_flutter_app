@@ -46,7 +46,9 @@ Supabase uses household membership Row Level Security. A user can only read or w
 
 ## Offline Behavior
 
-Local writes are stored immediately in Drift and queued in `sync_queue_items`. When the device is online, `SyncService` uploads queued JSON payloads. `RemoteSyncService` keeps household tables synced through Supabase Realtime.
+Local writes are stored immediately in Drift and queued in `sync_queue_items`. When the device is online, `SyncService` uploads queued JSON payloads in dependency order (households → members → accounts/categories → transactions → monthly rows). Bootstrap waits only for household membership foundation sync, then uploads the rest in the background so the UI is not stuck on a loading spinner. `RemoteSyncService` keeps household tables synced through Supabase Realtime.
+
+If the device has local household data but no remote membership yet, bootstrap re-queues the local household tree so a previous failed upload can recover. Monthly balance/closure ids are deterministic UUIDs (not composite strings) because Supabase columns are `uuid`. Owner membership is required before dependent rows can pass RLS.
 
 ## Code Conventions
 

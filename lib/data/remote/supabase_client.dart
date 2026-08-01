@@ -129,7 +129,7 @@ class AppSupabaseClient {
     required String payloadJson,
   }) async {
     if (!isAvailable) {
-      return;
+      throw StateError('Supabase is not configured or initialized.');
     }
 
     final payload = jsonDecode(payloadJson);
