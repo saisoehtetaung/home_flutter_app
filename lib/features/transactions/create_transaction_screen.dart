@@ -8,9 +8,31 @@ import '../../app/finance_providers.dart';
 import '../../data/finance_repository.dart';
 import '../../data/local/app_database.dart';
 import '../../domain/finance_calculator.dart';
+import '../../domain/money_formatter.dart';
 import '../shared/date_picker_field.dart';
 
-/// Screen for creating a new transaction.
+/// In-memory draft entry for batch transaction create.
+class _BatchDraft {
+  const _BatchDraft({
+    required this.type,
+    required this.amountMinor,
+    this.accountId,
+    this.fromAccountId,
+    this.toAccountId,
+    this.categoryId,
+    this.note,
+  });
+
+  final FinanceTransactionType type;
+  final int amountMinor;
+  final String? accountId;
+  final String? fromAccountId;
+  final String? toAccountId;
+  final String? categoryId;
+  final String? note;
+}
+
+/// Screen for creating one or more transactions in a batch.
 class CreateTransactionScreen extends ConsumerStatefulWidget {
   /// Creates the create transaction screen.
   const CreateTransactionScreen({super.key});
@@ -23,12 +45,14 @@ class CreateTransactionScreen extends ConsumerStatefulWidget {
 class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScreen> {
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
+  final List<_BatchDraft> _batch = [];
   FinanceTransactionType _type = FinanceTransactionType.expense;
   DateTime _occurredOn = DateTime.now();
   String? _accountId;
   String? _fromAccountId;
   String? _toAccountId;
   String? _categoryId;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -138,9 +162,44 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
                     decoration: const InputDecoration(labelText: 'Note'),
                   ),
                   const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: _isSubmitting ? null : _addToBatch,
+                    icon: const Icon(Icons.playlist_add),
+                    label: const Text('Add to batch'),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Batch (${_batch.length})',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  if (_batch.isEmpty)
+                    const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text(
+                          'No drafts yet. Add transactions to the batch, then submit all.',
+                        ),
+                      ),
+                    )
+                  else
+                    for (var index = 0; index < _batch.length; index++)
+                      _BatchDraftTile(
+                        draft: _batch[index],
+                        accounts: accounts,
+                        categories: categories,
+                        onRemove: _isSubmitting
+                            ? null
+                            : () => setState(() => _batch.removeAt(index)),
+                      ),
+                  const SizedBox(height: 16),
                   FilledButton(
-                    onPressed: () => _saveTransaction(context),
-                    child: const Text('Save Transaction'),
+                    onPressed: _batch.isEmpty || _isSubmitting
+                        ? null
+                        : () => _submitAll(context),
+                    child: Text(
+                      _isSubmitting ? 'Submitting…' : 'Submit all',
+                    ),
                   ),
                 ],
               );
@@ -155,37 +214,99 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
     );
   }
 
-  Future<void> _saveTransaction(BuildContext context) async {
+  void _addToBatch() {
     final amount = int.tryParse(_amountController.text.trim());
     if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid amount greater than 0.')),
+      );
       return;
     }
 
+    if (_type == FinanceTransactionType.transfer) {
+      if (_fromAccountId == null || _toAccountId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Select from and to accounts.')),
+        );
+        return;
+      }
+      if (_fromAccountId == _toAccountId) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('From and to accounts must differ.')),
+        );
+        return;
+      }
+    } else {
+      if (_accountId == null || _categoryId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Select an account and category.')),
+        );
+        return;
+      }
+    }
+
+    final note = _noteController.text.trim();
+    setState(() {
+      _batch.add(
+        _BatchDraft(
+          type: _type,
+          amountMinor: amount,
+          accountId: _type == FinanceTransactionType.transfer ? null : _accountId,
+          fromAccountId:
+              _type == FinanceTransactionType.transfer ? _fromAccountId : null,
+          toAccountId:
+              _type == FinanceTransactionType.transfer ? _toAccountId : null,
+          categoryId:
+              _type == FinanceTransactionType.transfer ? null : _categoryId,
+          note: note.isEmpty ? null : note,
+        ),
+      );
+      _amountController.clear();
+      _noteController.clear();
+    });
+  }
+
+  Future<void> _submitAll(BuildContext context) async {
+    if (_batch.isEmpty) {
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
     try {
       final householdId = await ref.read(activeHouseholdIdProvider.future);
       final repository = ref.read(financeRepositoryProvider);
-      if (_type == FinanceTransactionType.transfer) {
-        await repository.addTransferTransaction(
-          householdId: householdId,
-          occurredOn: _occurredOn,
-          amountMinor: amount,
-          fromAccountId: _fromAccountId!,
-          toAccountId: _toAccountId!,
-          userId: ref.read(requiredUserIdProvider),
-          note: _noteController.text.trim(),
-        );
-      } else {
-        await repository.addIncomeOrExpenseTransaction(
-          householdId: householdId,
-          type: _type,
-          occurredOn: _occurredOn,
-          amountMinor: amount,
-          accountId: _accountId!,
-          categoryId: _categoryId!,
-          userId: ref.read(requiredUserIdProvider),
-          note: _noteController.text.trim(),
-        );
+      final userId = ref.read(requiredUserIdProvider);
+
+      while (_batch.isNotEmpty) {
+        final draft = _batch.first;
+        if (draft.type == FinanceTransactionType.transfer) {
+          await repository.addTransferTransaction(
+            householdId: householdId,
+            occurredOn: _occurredOn,
+            amountMinor: draft.amountMinor,
+            fromAccountId: draft.fromAccountId!,
+            toAccountId: draft.toAccountId!,
+            userId: userId,
+            note: draft.note,
+          );
+        } else {
+          await repository.addIncomeOrExpenseTransaction(
+            householdId: householdId,
+            type: draft.type,
+            occurredOn: _occurredOn,
+            amountMinor: draft.amountMinor,
+            accountId: draft.accountId!,
+            categoryId: draft.categoryId!,
+            userId: userId,
+            note: draft.note,
+          );
+        }
+        if (!mounted) {
+          return;
+        }
+        setState(() => _batch.removeAt(0));
       }
+
       if (!context.mounted) {
         return;
       }
@@ -197,7 +318,70 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('$error')),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
+  }
+}
+
+class _BatchDraftTile extends StatelessWidget {
+  const _BatchDraftTile({
+    required this.draft,
+    required this.accounts,
+    required this.categories,
+    required this.onRemove,
+  });
+
+  final _BatchDraft draft;
+  final List<Account> accounts;
+  final List<Category> categories;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = switch (draft.type) {
+      FinanceTransactionType.transfer =>
+        '${_accountName(draft.fromAccountId)} → ${_accountName(draft.toAccountId)}',
+      _ =>
+        '${_accountName(draft.accountId)} · ${_categoryName(draft.categoryId)}',
+    };
+    final note = draft.note;
+
+    return Card(
+      child: ListTile(
+        title: Text('${draft.type.name} · ${formatMoney(draft.amountMinor)}'),
+        subtitle: Text(note == null || note.isEmpty ? subtitle : '$subtitle\n$note'),
+        isThreeLine: note != null && note.isNotEmpty,
+        trailing: IconButton(
+          icon: const Icon(Icons.delete_outline),
+          onPressed: onRemove,
+        ),
+      ),
+    );
+  }
+
+  String _accountName(String? id) {
+    if (id == null) {
+      return '—';
+    }
+    return accounts
+        .where((account) => account.id == id)
+        .map((account) => account.name)
+        .firstOrNull ??
+        '—';
+  }
+
+  String _categoryName(String? id) {
+    if (id == null) {
+      return '—';
+    }
+    return categories
+        .where((category) => category.id == id)
+        .map((category) => category.name)
+        .firstOrNull ??
+        '—';
   }
 }
 

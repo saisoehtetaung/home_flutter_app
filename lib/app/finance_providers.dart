@@ -39,6 +39,58 @@ class TransactionsViewMonthNotifier extends Notifier<String> {
   }
 }
 
+/// Selected month for the dashboard summary view.
+final dashboardViewMonthProvider =
+    NotifierProvider<DashboardViewMonthNotifier, String>(
+      DashboardViewMonthNotifier.new,
+    );
+
+/// Notifier for the dashboard month selector.
+class DashboardViewMonthNotifier extends Notifier<String> {
+  @override
+  String build() => monthKeyFromDate(DateTime.now());
+
+  /// Moves the dashboard month forward or backward.
+  void shiftMonth(int delta) {
+    final parts = state.split('-');
+    var year = int.parse(parts[0]);
+    var month = int.parse(parts[1]) + delta;
+    while (month > 12) {
+      month -= 12;
+      year += 1;
+    }
+    while (month < 1) {
+      month += 12;
+      year -= 1;
+    }
+    state = '$year-${month.toString().padLeft(2, '0')}';
+  }
+}
+
+/// Selected category ids for dashboard category totals (empty = all).
+final dashboardCategoryFilterProvider =
+    NotifierProvider<DashboardCategoryFilterNotifier, Set<String>>(
+      DashboardCategoryFilterNotifier.new,
+    );
+
+/// Notifier for dashboard multi-select category filtering.
+class DashboardCategoryFilterNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  /// Clears the filter so all categories are shown.
+  void clear() => state = const {};
+
+  /// Toggles [categoryId] in the multi-select filter.
+  void toggle(String categoryId) {
+    final next = Set<String>.from(state);
+    if (!next.add(categoryId)) {
+      next.remove(categoryId);
+    }
+    state = next;
+  }
+}
+
 /// Transaction type filter for the transactions list.
 enum TransactionListFilter { all, income, expense, transfer }
 
@@ -94,12 +146,12 @@ final activeCategoriesProvider = StreamProvider<List<Category>>((ref) async* {
   yield* ref.watch(appDatabaseProvider).watchCategories(householdId);
 });
 
-/// Watches transactions for the active household and current month.
+/// Watches transactions for the active household and dashboard view month.
 final activeTransactionsProvider = StreamProvider<List<FinanceTransaction>>((
   ref,
 ) async* {
   final householdId = await ref.watch(activeHouseholdIdProvider.future);
-  final month = ref.watch(currentMonthProvider);
+  final month = ref.watch(dashboardViewMonthProvider);
   yield* ref
       .watch(appDatabaseProvider)
       .watchTransactions(householdId: householdId, month: month);
@@ -205,11 +257,11 @@ final monthCloseRangePreviewProvider = FutureProvider<MonthCloseRangePreview>((
   );
 });
 
-/// Watches saved balances for the active household and month.
+/// Watches saved balances for the active household and dashboard view month.
 final activeMonthlyBalancesProvider =
     StreamProvider<List<MonthlyAccountBalance>>((ref) async* {
       final householdId = await ref.watch(activeHouseholdIdProvider.future);
-      final month = ref.watch(currentMonthProvider);
+      final month = ref.watch(dashboardViewMonthProvider);
       yield* ref
           .watch(appDatabaseProvider)
           .watchMonthlyBalances(householdId: householdId, month: month);

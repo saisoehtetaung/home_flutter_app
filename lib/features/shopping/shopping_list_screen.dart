@@ -104,6 +104,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
+                _TotalRow(label: 'Items total', amount: _itemsTotal),
+                const SizedBox(height: 8),
                 if (_items.isEmpty)
                   const Card(
                     child: Padding(
@@ -132,8 +134,6 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                         ),
                       ),
                   ],
-                const SizedBox(height: 8),
-                _TotalRow(label: 'Items total', amount: _itemsTotal),
                 const SizedBox(height: 16),
                 Card(
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,

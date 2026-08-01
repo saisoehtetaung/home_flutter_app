@@ -9,12 +9,12 @@
 1. The user opens the app and signs in with Supabase email/password.
 2. On sign-in, remote data is pulled into local SQLite and realtime listeners start.
 3. The user gets a household automatically if none exists, with default accounts and categories.
-4. The user records income, expense, or transfer transactions on a separate create screen with a selectable transaction date (default: today).
+4. The user records income, expense, or transfer transactions on a create screen that supports batch drafts: one shared transaction date, add multiple entries to a batch, then submit all at once.
 5. The transactions screen shows the full list with filters. Create uses `/transactions/create`.
 6. The user can edit transactions in open months. Closed months stay read-only.
-7. The shopping list screen confirms grocery trips as Grocery Shopping expenses.
+7. The shopping list screen confirms grocery trips as Grocery Shopping expenses. Items total appears under the Items heading, above the item list.
 8. Local writes enqueue to `sync_queue_items`, upload to Supabase when online, and other devices receive updates through Supabase Realtime streams.
-9. The dashboard shows realtime local totals for the current month.
+9. The dashboard shows realtime local totals for a selectable month (prev/next), with multi-select category filter chips on Category Totals.
 10. The user selects a through month on the month close screen. All open months from the last close (or earliest transaction month) through that month are recalculated and closed in one step. Closed months become read-only and balances carry forward.
 11. Navigation uses a push stack. Only the dashboard exits the app on back.
 
