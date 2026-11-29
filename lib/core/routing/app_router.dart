@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../data/local/local_session_store.dart';
 import '../../data/remote/supabase_client.dart';
 import '../../data/sync/remote_sync_service.dart';
 import '../../features/accounts/presentation/accounts_screen.dart';
@@ -14,33 +15,33 @@ import '../../features/shopping/presentation/shopping_list_screen.dart';
 import '../../features/transactions/presentation/create_transaction_screen.dart';
 import '../../features/transactions/presentation/transactions_screen.dart';
 
+bool _hasUsableIdentity() {
+  if (LocalSessionStore.hasOfflineUser) {
+    return true;
+  }
+  if (!isSupabaseInitialized) {
+    // Debug/profile may run fully local-only without a prior sign-in.
+    return !kReleaseMode;
+  }
+  try {
+    return Supabase.instance.client.auth.currentSession != null ||
+        Supabase.instance.client.auth.currentUser != null;
+  } on Object {
+    return false;
+  }
+}
+
 /// App router for the Home app screens.
 final appRouter = GoRouter(
   refreshListenable: authRefreshNotifier,
   redirect: (context, state) {
     final isAuthRoute = state.matchedLocation == '/auth';
+    final signedIn = _hasUsableIdentity();
 
-    // No live Supabase client: release stays on auth (shows offline / config UI).
-    // Debug/profile may continue local-only without a session.
-    if (!isSupabaseInitialized) {
-      if (kReleaseMode) {
-        return isAuthRoute ? null : '/auth';
-      }
-      return null;
-    }
-
-    Session? session;
-    try {
-      session = Supabase.instance.client.auth.currentSession;
-    } on Object {
-      // Client unexpectedly unusable after a failed recover — treat as signed out.
-      session = null;
-    }
-
-    if (session == null && !isAuthRoute) {
+    if (!signedIn && !isAuthRoute) {
       return '/auth';
     }
-    if (session != null && isAuthRoute) {
+    if (signedIn && isAuthRoute) {
       return '/';
     }
     return null;

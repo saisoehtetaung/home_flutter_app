@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/supabase_config.dart';
+import '../local/local_session_store.dart';
 import 'resilient_http_client.dart';
 
 /// Outcome of the last [initializeSupabaseIfConfigured] call.
@@ -196,34 +197,45 @@ class AppSupabaseClient {
   Future<AuthResponse> signIn({
     required String email,
     required String password,
-  }) {
+  }) async {
     if (!isAvailable) {
       throw StateError('Supabase is not configured or initialized.');
     }
-    return _withRetry(
+    final response = await _withRetry(
       () => _client.auth.signInWithPassword(email: email, password: password),
     );
+    final userId = response.user?.id ?? response.session?.user.id;
+    if (userId != null) {
+      await LocalSessionStore.saveUserId(userId);
+    }
+    return response;
   }
 
   /// Creates a new Supabase account.
   Future<AuthResponse> signUp({
     required String email,
     required String password,
-  }) {
+  }) async {
     if (!isAvailable) {
       throw StateError('Supabase is not configured or initialized.');
     }
-    return _withRetry(
+    final response = await _withRetry(
       () => _client.auth.signUp(email: email, password: password),
     );
+    final userId = response.user?.id ?? response.session?.user.id;
+    if (userId != null) {
+      await LocalSessionStore.saveUserId(userId);
+    }
+    return response;
   }
 
-  /// Signs out the current user.
-  Future<void> signOut() {
+  /// Signs out the current user and clears offline unlock.
+  Future<void> signOut() async {
+    await LocalSessionStore.clear();
     if (!isAvailable) {
-      return Future<void>.value();
+      return;
     }
-    return _client.auth.signOut();
+    await _client.auth.signOut();
   }
 
   /// Pushes a local sync payload to Supabase using upsert.
@@ -318,7 +330,8 @@ class AppSupabaseClient {
   }
 
   Future<T> _withRetry<T>(Future<T> Function() action) async {
-    const maxAttempts = 3;
+    // Keep attempts low so offline / blocked hosts fail fast.
+    const maxAttempts = 2;
     Object? lastError;
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       try {
@@ -329,7 +342,7 @@ class AppSupabaseClient {
           rethrow;
         }
         await Future<void>.delayed(
-          Duration(milliseconds: 300 * (1 << attempt)),
+          Duration(milliseconds: 250 * (1 << attempt)),
         );
       }
     }

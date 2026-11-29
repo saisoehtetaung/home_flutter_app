@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/remote/supabase_client.dart';
+import '../../data/sync/remote_sync_service.dart';
+import '../../features/auth/providers/auth_providers.dart';
 import 'offline_banner.dart';
 
 /// Shared scaffold with Home app navigation.
@@ -31,6 +33,7 @@ class FinanceAppScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final remote = ref.watch(appSupabaseClientProvider);
+    final canSignOut = ref.watch(isAuthenticatedProvider);
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -50,13 +53,14 @@ class FinanceAppScaffold extends ConsumerWidget {
                     const _NavTile(label: 'Categories', route: '/categories'),
                     const _NavTile(label: 'Month Close', route: '/month-close'),
                     const _NavTile(label: 'Household', route: '/household'),
-                    if (remote.isAvailable)
+                    if (canSignOut)
                       ListTile(
                         leading: const Icon(Icons.logout),
                         title: const Text('Sign Out'),
                         onTap: () async {
                           Navigator.of(context).pop();
                           await remote.signOut();
+                          authRefreshNotifier.refresh();
                           if (context.mounted) {
                             context.go('/auth');
                           }

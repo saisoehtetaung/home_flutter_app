@@ -14,7 +14,7 @@ final currentMonthProvider = Provider<String>((ref) {
 
 /// Loads remote data and starts realtime listeners for the signed-in user.
 ///
-/// Errors are swallowed so screens can render local Drift data offline.
+/// Runs in the background; local household resolution does not wait on it.
 final remoteSyncBootstrapProvider = FutureProvider<void>((ref) async {
   final userId = ref.watch(currentUserIdProvider);
   final remoteSync = ref.watch(remoteSyncServiceProvider);
@@ -30,27 +30,18 @@ final remoteSyncBootstrapProvider = FutureProvider<void>((ref) async {
 });
 
 /// Provides the active household id for the authenticated (or local-dev) user.
+///
+/// Resolves from local Drift immediately so offline launches are not blocked
+/// by remote bootstrap / realtime.
 final activeHouseholdIdProvider = FutureProvider<String>((ref) async {
   final userId = ref.watch(requiredUserIdProvider);
-  // Prefer local household ASAP; do not await a stuck remote bootstrap.
-  try {
-    await ref.watch(remoteSyncBootstrapProvider.future).timeout(
-      const Duration(seconds: 35),
-    );
-  } on Object {
-    // Continue with whatever is already in local storage.
-  }
+
+  // Kick off remote sync without awaiting it for the first paint.
+  ref.watch(remoteSyncBootstrapProvider);
+
   final householdId = await ref
       .read(financeRepositoryProvider)
       .ensureLocalHousehold(userId: userId);
-  final remoteSync = ref.read(remoteSyncServiceProvider);
-  if (!remoteSync.isListening) {
-    try {
-      await remoteSync.startRealtime(householdId);
-    } on Object {
-      // Realtime is best-effort when the proxy / network is unavailable.
-    }
-  }
   return householdId;
 });
 

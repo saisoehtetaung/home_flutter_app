@@ -23,16 +23,16 @@ abstract final class AppSupabaseNetworkOptions {
   AppSupabaseNetworkOptions._();
 
   /// Per-request HTTP timeout for Auth / PostgREST / Storage / Functions.
-  static const requestTimeout = Duration(seconds: 20);
+  static const requestTimeout = Duration(seconds: 12);
 
   /// Extra GET/HEAD retries after a transient failure.
-  static const maxRetries = 2;
+  static const maxRetries = 1;
 
   /// Hard ceiling for [Supabase.initialize] so startup never hangs.
-  static const initializeTimeout = Duration(seconds: 25);
+  static const initializeTimeout = Duration(seconds: 20);
 
   /// Realtime push timeout.
-  static const realtimeTimeout = Duration(seconds: 20);
+  static const realtimeTimeout = Duration(seconds: 12);
 
   /// Storage upload retry attempts.
   static const storageRetryAttempts = 3;

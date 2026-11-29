@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../../../core/errors/user_facing_error.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/app_scaffold.dart';
+import '../../../data/local/local_session_store.dart';
 import '../../../data/remote/supabase_client.dart';
+import '../../../data/sync/remote_sync_service.dart';
 
 /// Screen for Supabase email/password authentication.
 class AuthScreen extends ConsumerStatefulWidget {
@@ -106,7 +108,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     : null,
                 child: const Text('Sign Up'),
               ),
-              if (!canAuth && !kReleaseMode) ...[
+              if (LocalSessionStore.hasOfflineUser) ...[
+                const SizedBox(height: 16),
+                FilledButton.tonal(
+                  onPressed: () {
+                    authRefreshNotifier.refresh();
+                    context.go('/');
+                  },
+                  child: const Text('Continue offline with local data'),
+                ),
+              ] else if (!canAuth && !kReleaseMode) ...[
                 const SizedBox(height: 16),
                 FilledButton.tonal(
                   onPressed: () => context.go('/'),
