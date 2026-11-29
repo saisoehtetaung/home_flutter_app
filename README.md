@@ -38,8 +38,10 @@ Do **not** commit your real Supabase credentials. They stay in a local file that
 
    | Key | Where to find it |
    | --- | --- |
-   | `SUPABASE_URL` | **Project URL** (e.g. `https://xxxxx.supabase.co`) |
+   | `SUPABASE_URL` | Custom domain or Cloudflare Worker URL (e.g. `https://api.yourdomain.com`). Avoid `*.supabase.co` in Myanmar — that host is often blocked. |
    | `SUPABASE_PUBLISHABLE_KEY` | **Project API keys** → publishable / anon key |
+
+4. **If `*.supabase.co` is blocked** (common on Myanmar ISPs): set up a reverse proxy or custom domain and point `SUPABASE_URL` at it. Step-by-step guide: [`docs/supabase-custom-domain.md`](docs/supabase-custom-domain.md). A ready-to-deploy Cloudflare Worker lives in [`infra/cloudflare-supabase-proxy/`](infra/cloudflare-supabase-proxy/).
 
 ### 3. Run the database migration
 
@@ -74,22 +76,28 @@ Without `config/supabase.env.json`, the app starts in local-only mode and Supaba
 ### `Failed host lookup` or sign-up/sign-in network errors
 
 - Confirm the device or emulator has internet access.
-- Check `SUPABASE_URL` in `config/supabase.env.json` matches your Supabase project URL exactly.
+- If you are in Myanmar (or another region that blocks Supabase), do **not** use `https://xxxxx.supabase.co`. Deploy the Cloudflare Worker in `infra/cloudflare-supabase-proxy/` (or an official custom domain) and set `SUPABASE_URL` to that host. Details: [`docs/supabase-custom-domain.md`](docs/supabase-custom-domain.md).
 - Rebuild the app after changing config (`flutter run` or a new APK build). Dart defines are baked in at compile time.
 - For release builds, ensure you pass `--dart-define-from-file=config/supabase.env.json` when building.
+- The app uses HTTP timeouts and offline-first local storage; a failed sync should show a banner instead of a blank screen.
 
 ## Project structure
 
 | Path | Purpose |
 | --- | --- |
-| `lib/` | Flutter app code |
+| `lib/core/` | Config, routing, theme, errors, shared widgets/utils |
+| `lib/data/` | Drift DB, repositories, Supabase client, sync |
+| `lib/domain/` | Pure finance calculation and formatting |
+| `lib/features/` | Feature modules (`presentation/` + `providers/`) |
 | `config/supabase.env.example.json` | Template for local Supabase config (safe to commit) |
 | `config/supabase.env.json` | Your local secrets (**gitignored**) |
-| `supabase/migrations/` | SQL schema for Supabase |
+| `supabase/migrations/` | SQL schema + RLS policies for Supabase |
 | `docs/project-flow.md` | App flow and architecture notes |
 
 ## Security notes for GitHub
 
 - Never commit `config/supabase.env.json`, `.env` files, or API keys in source code.
 - The Supabase **publishable** key is intended for client apps and is protected by Row Level Security (RLS), but still keep it out of the repository.
+- Release builds require Supabase config; local-only mode is debug/profile only.
 - Do not commit build artifacts such as `*.apk` or `*.aab`.
+- Apply all files under `supabase/migrations/`, including RLS hardening migrations.

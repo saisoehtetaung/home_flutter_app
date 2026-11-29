@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../finance_repository.dart';
+import '../repositories/finance_repository.dart';
 import '../local/app_database.dart';
 import '../local/database_provider.dart';
 import '../remote/supabase_client.dart';
@@ -36,6 +36,9 @@ class RemoteSyncService {
   bool get isListening => _subscriptions.isNotEmpty;
 
   /// Ensures remote data is loaded and realtime listeners are running.
+  ///
+  /// Network failures are swallowed so the UI can continue with local Drift
+  /// data instead of hanging on an infinite loading spinner.
   Future<void> ensureBootstrap(String userId) async {
     if (!_remote.isConfigured) {
       return;
@@ -45,35 +48,77 @@ class RemoteSyncService {
     }
 
     await reset();
-    await pullRemoteData(userId);
 
-    final remoteMembers = await _remote.fetchRows(
-      tableName: 'household_members',
-      filters: {'user_id': userId},
-    );
-    if (remoteMembers.isEmpty) {
-      final localHouseholds = await _database.getHouseholds();
-      final repository = FinanceRepository(_database, _syncService);
-      for (final household in localHouseholds) {
-        await repository.requeueHouseholdForSync(
-          household.id,
-          processImmediately: false,
-        );
+    var remoteReachable = _remote.isAvailable;
+    if (remoteReachable) {
+      try {
+        await pullRemoteData(userId).timeout(const Duration(seconds: 30));
+      } on Object catch (error, stackTrace) {
+        remoteReachable = false;
+        assert(() {
+          debugPrint(
+            'Remote bootstrap pull failed; continuing offline: '
+            '${error.runtimeType}\n$stackTrace',
+          );
+          return true;
+        }());
       }
-      // Unblock membership before the rest of the queue.
-      await _syncService.processPendingQueue(foundationOnly: true);
+    }
+
+    if (remoteReachable) {
+      try {
+        final remoteMembers = await _remote
+            .fetchRows(
+              tableName: 'household_members',
+              filters: {'user_id': userId},
+            )
+            .timeout(const Duration(seconds: 20));
+        if (remoteMembers.isEmpty) {
+          final localHouseholds = await _database.getHouseholds();
+          final repository = FinanceRepository(_database, _syncService);
+          for (final household in localHouseholds) {
+            await repository.requeueHouseholdForSync(
+              household.id,
+              processImmediately: false,
+            );
+          }
+          // Unblock membership before the rest of the queue.
+          await _syncService.processPendingQueue(foundationOnly: true);
+        }
+      } on Object catch (error, stackTrace) {
+        remoteReachable = false;
+        assert(() {
+          debugPrint(
+            'Remote membership check failed; continuing offline: '
+            '${error.runtimeType}\n$stackTrace',
+          );
+          return true;
+        }());
+      }
     }
 
     final householdId = await _resolveActiveHouseholdId(userId);
-    if (householdId != null) {
-      await startRealtime(householdId);
+    if (householdId != null && remoteReachable) {
+      try {
+        await startRealtime(householdId);
+      } on Object catch (error, stackTrace) {
+        assert(() {
+          debugPrint(
+            'Realtime start failed; local UI continues: '
+            '${error.runtimeType}\n$stackTrace',
+          );
+          return true;
+        }());
+      }
     }
 
     _bootstrappedUserId = userId;
     _startConnectivityListener();
 
     // Upload remaining rows in the background so the UI is not stuck on loading.
-    unawaited(_syncService.processPendingQueue());
+    if (remoteReachable) {
+      unawaited(_syncService.processPendingQueue());
+    }
   }
 
   /// Pulls all household-scoped rows visible to the signed-in user.
@@ -239,7 +284,7 @@ class RemoteSyncService {
   }
 
   Future<String?> _resolveActiveHouseholdId(String userId) async {
-    final households = await _database.getHouseholds();
+    final households = await _database.getHouseholdsForUser(userId);
     return households.firstOrNull?.id;
   }
 
@@ -254,7 +299,12 @@ class RemoteSyncService {
       try {
         await _syncService.processPendingQueue();
       } on Object catch (error, stackTrace) {
-        debugPrint('Sync retry failed: $error\n$stackTrace');
+        assert(() {
+          debugPrint(
+            'Sync retry failed: ${error.runtimeType}\n$stackTrace',
+          );
+          return true;
+        }());
       }
     });
   }

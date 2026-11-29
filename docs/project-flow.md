@@ -8,7 +8,7 @@
 
 1. The user opens the app and signs in with Supabase email/password.
 2. On sign-in, remote data is pulled into local SQLite and realtime listeners start.
-3. The user gets a household automatically if none exists, with default accounts and categories.
+3. The user gets a household automatically if none exists for their user id, with default accounts and categories.
 4. The user records income, expense, or transfer transactions on a create screen that supports batch drafts: one shared transaction date, add multiple entries to a batch, then submit all at once.
 5. The transactions screen shows the full list with filters. Create uses `/transactions/create`.
 6. The user can edit transactions in open months. Closed months stay read-only.
@@ -18,13 +18,43 @@
 10. The user selects a through month on the month close screen. All open months from the last close (or earliest transaction month) through that month are recalculated and closed in one step. Closed months become read-only and balances carry forward.
 11. Navigation uses a push stack. Only the dashboard exits the app on back.
 
+## Folder Structure
+
+```
+lib/
+  main.dart
+  core/                 # config, routing, theme, errors, shared widgets/utils
+  data/
+    local/              # Drift SQLite
+    remote/             # Supabase client wrapper
+    repositories/       # FinanceRepository (local-first use cases)
+    sync/               # offline queue + realtime pull
+  domain/               # pure finance math + formatters
+  features/
+    auth/               # presentation + providers
+    session/            # active household bootstrap providers
+    dashboard/
+    transactions/
+    accounts/
+    categories/
+    household/
+    shopping/
+    month_close/
+    shared/widgets/
+```
+
+Feature screens live under `presentation/`. Feature-specific Riverpod state lives under `providers/`. Cross-feature session state (active household, accounts/categories streams) lives in `features/session`.
+
 ## Supabase Setup
 
-- Copy `config/supabase.env.example.json` to `config/supabase.env.json` and fill in your project URL and publishable key. The local file is gitignored.
+- Copy `config/supabase.env.example.json` to `config/supabase.env.json` and fill in your API URL and publishable key. The local file is gitignored.
+- Prefer a **custom domain or Cloudflare Worker proxy** URL for `SUPABASE_URL` when `*.supabase.co` is blocked (e.g. Myanmar). See `docs/supabase-custom-domain.md` and `infra/cloudflare-supabase-proxy/`.
 - Pass `--dart-define-from-file=config/supabase.env.json` when running or building the app (the VS Code **Home** launch config does this).
-- `lib/config/supabase_config.dart` keeps empty defaults only; credentials must come from the local env file or dart-defines.
-- Run the SQL migration in `supabase/migrations/202607050001_initial_finance_schema.sql` on the Supabase project before first use.
+- `lib/core/config/supabase_config.dart` keeps empty defaults only; credentials must come from the local env file or dart-defines.
+- Client init uses a resilient HTTP client (timeouts + retries) and persists auth sessions in SharedPreferences under a stable key.
+- Run the SQL migrations in `supabase/migrations/` on the Supabase project before first use (including RLS hardening migrations).
 - Enable email/password auth in the Supabase dashboard.
+- Release builds require Supabase config. Local-only mode is allowed in debug/profile only. Init/network failures surface an offline banner instead of hanging startup.
 
 ## Data Flow
 
@@ -42,7 +72,7 @@ flowchart LR
 
 ## Backend Privacy
 
-Supabase uses household membership Row Level Security. A user can only read or write rows for households where they are a member. Closed months are protected by both local repository checks and Supabase policies.
+Supabase uses household membership Row Level Security. A user can only read or write rows for households where they are a member. Insert/update policies also require `created_by = auth.uid()` (and `closed_by = auth.uid()` when set) so clients cannot spoof attribution. Closed months are protected by both local repository checks and Supabase policies.
 
 ## Offline Behavior
 
@@ -50,6 +80,8 @@ Local writes are stored immediately in Drift and queued in `sync_queue_items`. W
 
 If the device has local household data but no remote membership yet, bootstrap re-queues the local household tree so a previous failed upload can recover. Monthly balance/closure ids are deterministic UUIDs (not composite strings) because Supabase columns are `uuid`. Owner membership is required before dependent rows can pass RLS.
 
+Active household resolution is scoped to the signed-in user (owner or membership), not “first household on device”.
+
 ## Code Conventions
 
-App-facing code, identifiers, UI strings, comments, and docs are written in English. Public Dart classes and functions include `///` documentation.
+App-facing code, identifiers, UI strings, comments, and docs are written in English. Public Dart classes and functions include `///` documentation. UI errors use `userFacingErrorMessage` so raw provider/SQL messages are not shown to users.
