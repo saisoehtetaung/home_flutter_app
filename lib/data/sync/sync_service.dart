@@ -72,9 +72,14 @@ class SyncService {
         await _database.markSyncItemCompleted(item.id, DateTime.now().toUtc());
         syncedCount++;
       } on Object catch (error, stackTrace) {
-        debugPrint(
-          'Sync failed for ${item.remoteTableName}/${item.recordId}: $error\n$stackTrace',
-        );
+        // Log table name only — never payload JSON or full exception text.
+        assert(() {
+          debugPrint(
+            'Sync failed for ${item.remoteTableName} '
+            '(priority=$priority): ${error.runtimeType}\n$stackTrace',
+          );
+          return true;
+        }());
         if (priority <= 1) {
           foundationFailed = true;
         }

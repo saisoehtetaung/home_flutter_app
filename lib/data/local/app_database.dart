@@ -38,6 +38,31 @@ class AppDatabase extends _$AppDatabase {
     )..where((table) => table.deletedAt.isNull())).get();
   }
 
+  /// Returns active households the [userId] owns or belongs to.
+  Future<List<Household>> getHouseholdsForUser(String userId) async {
+    final memberRows =
+        await (select(householdMembers)..where(
+              (table) =>
+                  table.userId.equals(userId) & table.deletedAt.isNull(),
+            ))
+            .get();
+    final memberHouseholdIds = memberRows.map((row) => row.householdId).toSet();
+
+    final rows =
+        await (select(households)..where(
+              (table) => table.deletedAt.isNull(),
+            ))
+            .get();
+
+    return rows
+        .where(
+          (household) =>
+              household.ownerId == userId ||
+              memberHouseholdIds.contains(household.id),
+        )
+        .toList();
+  }
+
   /// Watches active accounts for a household.
   Stream<List<Account>> watchAccounts(String householdId) {
     return (select(accounts)

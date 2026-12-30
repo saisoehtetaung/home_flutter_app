@@ -1,10 +1,25 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../config/supabase_config.dart';
+import '../../core/config/supabase_config.dart';
+import '../local/local_session_store.dart';
+import 'resilient_http_client.dart';
+
+/// Outcome of the last [initializeSupabaseIfConfigured] call.
+enum SupabaseInitStatus {
+  /// Credentials are missing (debug/profile may still run local-only).
+  notConfigured,
+
+  /// [Supabase.initialize] completed and the client is usable.
+  ready,
+
+  /// Initialization failed (timeout, network, invalid config).
+  failed,
+}
 
 /// Whether [Supabase.initialize] completed successfully in this app session.
 ///
@@ -12,12 +27,18 @@ import '../../config/supabase_config.dart';
 /// throws before initialization.
 bool isSupabaseInitialized = false;
 
+/// Last initialization outcome for UI / routing decisions.
+SupabaseInitStatus supabaseInitStatus = SupabaseInitStatus.notConfigured;
+
+/// Last init failure message (safe for logs; UI should map via userFacingError).
+String? supabaseInitError;
+
 /// Supabase runtime configuration loaded from `--dart-define` values.
 class AppSupabaseConfig {
   /// Creates Supabase configuration.
   const AppSupabaseConfig({required this.url, required this.publishableKey});
 
-  /// Supabase project URL.
+  /// Supabase project / custom-domain / reverse-proxy URL.
   final String url;
 
   /// Supabase publishable anon key.
@@ -25,6 +46,15 @@ class AppSupabaseConfig {
 
   /// Returns true when both required config values are present.
   bool get isConfigured => url.isNotEmpty && publishableKey.isNotEmpty;
+
+  /// True when [url] still points at the default Supabase host.
+  ///
+  /// Prefer a custom domain or Cloudflare Worker URL in regions that block
+  /// `*.supabase.co` (see `docs/supabase-custom-domain.md`).
+  bool get usesDefaultSupabaseHost {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host.endsWith('.supabase.co');
+  }
 
   /// Reads Supabase config from compile-time environment values.
   static const fromEnvironment = AppSupabaseConfig(
@@ -45,20 +75,82 @@ class AppSupabaseConfig {
 }
 
 /// Initializes Supabase when the app has project credentials.
+///
+/// Uses a resilient HTTP client (timeouts + limited retries) and a stable
+/// SharedPreferences session key. Failures are captured in
+/// [supabaseInitStatus] so the UI can show an offline / misconfig state
+/// instead of hanging on a white screen.
 Future<void> initializeSupabaseIfConfigured([
   AppSupabaseConfig? config,
 ]) async {
   final resolvedConfig = config ?? AppSupabaseConfig.resolved;
+  supabaseInitError = null;
+
   if (!resolvedConfig.isConfigured) {
-    debugPrint('Supabase is not configured. Running local-only mode.');
+    supabaseInitStatus = SupabaseInitStatus.notConfigured;
+    isSupabaseInitialized = false;
+    if (kReleaseMode) {
+      debugPrint(
+        'Supabase is not configured. Release builds require '
+        '--dart-define-from-file=config/supabase.env.json.',
+      );
+      return;
+    }
+    debugPrint('Supabase is not configured. Running local-only debug mode.');
     return;
   }
 
-  await Supabase.initialize(
-    url: resolvedConfig.url,
-    publishableKey: resolvedConfig.publishableKey,
-  );
-  isSupabaseInitialized = true;
+  if (resolvedConfig.usesDefaultSupabaseHost) {
+    debugPrint(
+      'WARNING: SUPABASE_URL uses *.supabase.co. In regions that block '
+      'this host (e.g. Myanmar), set SUPABASE_URL to your custom domain or '
+      'Cloudflare Worker proxy URL. See docs/supabase-custom-domain.md.',
+    );
+  }
+
+  try {
+    await Supabase.initialize(
+      url: resolvedConfig.url,
+      publishableKey: resolvedConfig.publishableKey,
+      httpClient: ResilientHttpClient(
+        timeout: AppSupabaseNetworkOptions.requestTimeout,
+        maxRetries: AppSupabaseNetworkOptions.maxRetries,
+      ),
+      realtimeClientOptions: const RealtimeClientOptions(
+        timeout: AppSupabaseNetworkOptions.realtimeTimeout,
+      ),
+      storageOptions: const StorageClientOptions(
+        retryAttempts: AppSupabaseNetworkOptions.storageRetryAttempts,
+      ),
+      authOptions: FlutterAuthClientOptions(
+        autoRefreshToken: true,
+        localStorage: SharedPreferencesLocalStorage(
+          persistSessionKey: AppSupabaseNetworkOptions.authPersistSessionKey,
+        ),
+      ),
+    ).timeout(AppSupabaseNetworkOptions.initializeTimeout);
+
+    isSupabaseInitialized = true;
+    supabaseInitStatus = SupabaseInitStatus.ready;
+  } on TimeoutException catch (error, stackTrace) {
+    _markInitFailed('Supabase initialization timed out.', error, stackTrace);
+  } on Object catch (error, stackTrace) {
+    _markInitFailed(
+      'Supabase initialization failed: ${error.runtimeType}',
+      error,
+      stackTrace,
+    );
+  }
+}
+
+void _markInitFailed(String message, Object error, StackTrace stackTrace) {
+  isSupabaseInitialized = false;
+  supabaseInitStatus = SupabaseInitStatus.failed;
+  supabaseInitError = message;
+  assert(() {
+    debugPrint('$message ($error)\n$stackTrace');
+    return true;
+  }());
 }
 
 /// Thin wrapper around Supabase APIs used by repositories and sync logic.
@@ -85,6 +177,14 @@ class AppSupabaseClient {
     return _client.auth.currentUser?.id;
   }
 
+  /// Current session from local storage / memory, if any.
+  Session? get currentSession {
+    if (!isAvailable) {
+      return null;
+    }
+    return _client.auth.currentSession;
+  }
+
   /// Watches auth state changes.
   Stream<AuthState> get authStateChanges {
     if (!isAvailable) {
@@ -97,30 +197,61 @@ class AppSupabaseClient {
   Future<AuthResponse> signIn({
     required String email,
     required String password,
-  }) {
+  }) async {
     if (!isAvailable) {
       throw StateError('Supabase is not configured or initialized.');
     }
-    return _client.auth.signInWithPassword(email: email, password: password);
+    final response = await _withRetry(
+      () => _client.auth.signInWithPassword(email: email, password: password),
+    );
+    final userId = response.user?.id ?? response.session?.user.id;
+    if (userId != null) {
+      await LocalSessionStore.saveUserId(userId);
+    }
+    return response;
   }
 
   /// Creates a new Supabase account.
   Future<AuthResponse> signUp({
     required String email,
     required String password,
-  }) {
+  }) async {
     if (!isAvailable) {
       throw StateError('Supabase is not configured or initialized.');
     }
-    return _client.auth.signUp(email: email, password: password);
+    final response = await _withRetry(
+      () => _client.auth.signUp(email: email, password: password),
+    );
+    final userId = response.user?.id ?? response.session?.user.id;
+    if (userId != null) {
+      await LocalSessionStore.saveUserId(userId);
+    }
+    return response;
   }
 
-  /// Signs out the current user.
-  Future<void> signOut() {
+  /// Signs out the current user and clears offline unlock.
+  Future<void> signOut() async {
+    await LocalSessionStore.clear();
     if (!isAvailable) {
-      return Future<void>.value();
+      return;
     }
-    return _client.auth.signOut();
+    try {
+      // Local scope clears the stored session without needing the network.
+      await _client.auth.signOut(scope: SignOutScope.local);
+    } on Object catch (error) {
+      assert(() {
+        debugPrint('Sign out error ignored: $error');
+        return true;
+      }());
+    }
+  }
+
+  /// Retries [Supabase.initialize] when credentials exist but init failed.
+  Future<void> retryInitialize() async {
+    if (!config.isConfigured || isSupabaseInitialized) {
+      return;
+    }
+    await initializeSupabaseIfConfigured(config);
   }
 
   /// Pushes a local sync payload to Supabase using upsert.
@@ -137,7 +268,7 @@ class AppSupabaseClient {
       throw const FormatException('Sync payload must be a JSON object.');
     }
 
-    await _client.from(tableName).upsert(payload);
+    await _withRetry(() => _client.from(tableName).upsert(payload));
   }
 
   /// Fetches rows from a table using equality filters.
@@ -149,16 +280,18 @@ class AppSupabaseClient {
       return const [];
     }
 
-    var query = _client.from(tableName).select();
-    for (final entry in filters.entries) {
-      final value = entry.value;
-      if (value == null) {
-        continue;
+    return _withRetry(() async {
+      var query = _client.from(tableName).select();
+      for (final entry in filters.entries) {
+        final value = entry.value;
+        if (value == null) {
+          continue;
+        }
+        query = query.eq(entry.key, value);
       }
-      query = query.eq(entry.key, value);
-    }
-    final rows = await query;
-    return rows.cast<Map<String, dynamic>>();
+      final rows = await query;
+      return rows.cast<Map<String, dynamic>>();
+    });
   }
 
   /// Fetches rows where [column] is in [values].
@@ -171,8 +304,13 @@ class AppSupabaseClient {
       return const [];
     }
 
-    final rows = await _client.from(tableName).select().inFilter(column, values);
-    return rows.cast<Map<String, dynamic>>();
+    return _withRetry(() async {
+      final rows = await _client
+          .from(tableName)
+          .select()
+          .inFilter(column, values);
+      return rows.cast<Map<String, dynamic>>();
+    });
   }
 
   /// Streams a single row by id.
@@ -206,6 +344,37 @@ class AppSupabaseClient {
         .eq('household_id', householdId)
         .map((rows) => rows.cast<Map<String, dynamic>>());
   }
+
+  Future<T> _withRetry<T>(Future<T> Function() action) async {
+    // Keep attempts low so offline / blocked hosts fail fast.
+    const maxAttempts = 2;
+    Object? lastError;
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        return await action();
+      } on Object catch (error) {
+        lastError = error;
+        if (attempt == maxAttempts - 1 || !_isTransientNetworkError(error)) {
+          rethrow;
+        }
+        await Future<void>.delayed(
+          Duration(milliseconds: 250 * (1 << attempt)),
+        );
+      }
+    }
+    throw lastError!;
+  }
+}
+
+bool _isTransientNetworkError(Object error) {
+  final text = error.toString().toLowerCase();
+  return text.contains('timeout') ||
+      text.contains('timed out') ||
+      text.contains('socket') ||
+      text.contains('network') ||
+      text.contains('connection') ||
+      text.contains('failed host lookup') ||
+      text.contains('clientexception');
 }
 
 /// Provides Supabase configuration.
@@ -216,4 +385,9 @@ final supabaseConfigProvider = Provider<AppSupabaseConfig>((ref) {
 /// Provides the app Supabase wrapper.
 final appSupabaseClientProvider = Provider<AppSupabaseClient>((ref) {
   return AppSupabaseClient(ref.watch(supabaseConfigProvider));
+});
+
+/// Exposes whether Supabase init succeeded for UI banners / auth messaging.
+final supabaseInitStatusProvider = Provider<SupabaseInitStatus>((ref) {
+  return supabaseInitStatus;
 });

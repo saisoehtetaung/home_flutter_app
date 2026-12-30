@@ -1,0 +1,17 @@
+name = "supabase-proxy"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+# Replace with your real Supabase project URL (the blocked origin).
+# The Flutter app never talks to this host — only the Worker does.
+[vars]
+SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co"
+
+# Optional: comma-separated browser origins allowed for CORS.
+# Native Flutter apps do not need CORS; leave empty to skip origin checks.
+ALLOWED_ORIGINS = ""
+
+# Attach a custom hostname after deploy, e.g. api.yourdomain.com:
+# [[routes]]
+# pattern = "api.yourdomain.com/*"
+# zone_name = "yourdomain.com"

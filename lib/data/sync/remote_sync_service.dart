@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../finance_repository.dart';
+import '../repositories/finance_repository.dart';
 import '../local/app_database.dart';
 import '../local/database_provider.dart';
 import '../remote/supabase_client.dart';
@@ -36,6 +36,9 @@ class RemoteSyncService {
   bool get isListening => _subscriptions.isNotEmpty;
 
   /// Ensures remote data is loaded and realtime listeners are running.
+  ///
+  /// When the device is offline (or Supabase is unreachable), this returns
+  /// quickly so local Drift data can render without waiting on the network.
   Future<void> ensureBootstrap(String userId) async {
     if (!_remote.isConfigured) {
       return;
@@ -45,40 +48,88 @@ class RemoteSyncService {
     }
 
     await reset();
-    await pullRemoteData(userId);
-
-    final remoteMembers = await _remote.fetchRows(
-      tableName: 'household_members',
-      filters: {'user_id': userId},
-    );
-    if (remoteMembers.isEmpty) {
-      final localHouseholds = await _database.getHouseholds();
-      final repository = FinanceRepository(_database, _syncService);
-      for (final household in localHouseholds) {
-        await repository.requeueHouseholdForSync(
-          household.id,
-          processImmediately: false,
-        );
-      }
-      // Unblock membership before the rest of the queue.
-      await _syncService.processPendingQueue(foundationOnly: true);
-    }
-
-    final householdId = await _resolveActiveHouseholdId(userId);
-    if (householdId != null) {
-      await startRealtime(householdId);
-    }
-
     _bootstrappedUserId = userId;
     _startConnectivityListener();
 
-    // Upload remaining rows in the background so the UI is not stuck on loading.
-    unawaited(_syncService.processPendingQueue());
+    if (!_remote.isAvailable || !await _hasNetwork()) {
+      // Stay on local data; connectivity listener will sync later.
+      return;
+    }
+
+    var remoteReachable = true;
+    try {
+      await pullRemoteData(userId).timeout(const Duration(seconds: 20));
+    } on Object catch (error, stackTrace) {
+      remoteReachable = false;
+      assert(() {
+        debugPrint(
+          'Remote bootstrap pull failed; continuing offline: '
+          '${error.runtimeType}\n$stackTrace',
+        );
+        return true;
+      }());
+    }
+
+    if (remoteReachable) {
+      try {
+        final remoteMembers = await _remote
+            .fetchRows(
+              tableName: 'household_members',
+              filters: {'user_id': userId},
+            )
+            .timeout(const Duration(seconds: 12));
+        if (remoteMembers.isEmpty) {
+          final localHouseholds = await _database.getHouseholds();
+          final repository = FinanceRepository(_database, _syncService);
+          for (final household in localHouseholds) {
+            await repository.requeueHouseholdForSync(
+              household.id,
+              processImmediately: false,
+            );
+          }
+          await _syncService.processPendingQueue(foundationOnly: true);
+        }
+      } on Object catch (error, stackTrace) {
+        remoteReachable = false;
+        assert(() {
+          debugPrint(
+            'Remote membership check failed; continuing offline: '
+            '${error.runtimeType}\n$stackTrace',
+          );
+          return true;
+        }());
+      }
+    }
+
+    final householdId = await _resolveActiveHouseholdId(userId);
+    if (householdId != null && remoteReachable) {
+      try {
+        await startRealtime(householdId);
+      } on Object catch (error, stackTrace) {
+        assert(() {
+          debugPrint(
+            'Realtime start failed; local UI continues: '
+            '${error.runtimeType}\n$stackTrace',
+          );
+          return true;
+        }());
+      }
+    }
+
+    if (remoteReachable) {
+      unawaited(_syncService.processPendingQueue());
+    }
+  }
+
+  Future<bool> _hasNetwork() async {
+    final connectivity = _connectivity ?? Connectivity();
+    final results = await connectivity.checkConnectivity();
+    return results.isNotEmpty && !results.contains(ConnectivityResult.none);
   }
 
   /// Pulls all household-scoped rows visible to the signed-in user.
   Future<void> pullRemoteData(String userId) async {
-    if (!_remote.isConfigured) {
+    if (!_remote.isAvailable) {
       return;
     }
 
@@ -120,7 +171,7 @@ class RemoteSyncService {
 
   /// Starts realtime listeners for one household.
   Future<void> startRealtime(String householdId) async {
-    if (!_remote.isConfigured) {
+    if (!_remote.isAvailable || !await _hasNetwork()) {
       return;
     }
 
@@ -239,7 +290,7 @@ class RemoteSyncService {
   }
 
   Future<String?> _resolveActiveHouseholdId(String userId) async {
-    final households = await _database.getHouseholds();
+    final households = await _database.getHouseholdsForUser(userId);
     return households.firstOrNull?.id;
   }
 
@@ -248,13 +299,25 @@ class RemoteSyncService {
     _connectivitySubscription ??= connectivity.onConnectivityChanged.listen((
       results,
     ) async {
-      if (results.contains(ConnectivityResult.none)) {
+      if (results.contains(ConnectivityResult.none) || !_remote.isAvailable) {
         return;
       }
       try {
+        final userId = _bootstrappedUserId;
+        if (userId != null && !isListening) {
+          // Re-run bootstrap when connectivity returns after an offline start.
+          _bootstrappedUserId = null;
+          await ensureBootstrap(userId);
+          return;
+        }
         await _syncService.processPendingQueue();
       } on Object catch (error, stackTrace) {
-        debugPrint('Sync retry failed: $error\n$stackTrace');
+        assert(() {
+          debugPrint(
+            'Sync retry failed: ${error.runtimeType}\n$stackTrace',
+          );
+          return true;
+        }());
       }
     });
   }
@@ -317,7 +380,7 @@ final remoteSyncServiceProvider = Provider<RemoteSyncService>((ref) {
   );
 });
 
-/// Notifies [GoRouter] when Supabase auth state changes.
+/// Notifies [GoRouter] when auth / offline-unlock state changes.
 class AuthRefreshNotifier extends ChangeNotifier {
   StreamSubscription<AuthState>? _subscription;
 
@@ -330,6 +393,9 @@ class AuthRefreshNotifier extends ChangeNotifier {
       notifyListeners();
     });
   }
+
+  /// Forces a router refresh (e.g. after offline unlock or local sign-out).
+  void refresh() => notifyListeners();
 
   @override
   void dispose() {
