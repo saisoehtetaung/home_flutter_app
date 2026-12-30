@@ -58,12 +58,15 @@ class FinanceAppScaffold extends ConsumerWidget {
                         leading: const Icon(Icons.logout),
                         title: const Text('Sign Out'),
                         onTap: () async {
+                          final router = GoRouter.of(context);
                           Navigator.of(context).pop();
-                          await remote.signOut();
-                          authRefreshNotifier.refresh();
-                          if (context.mounted) {
-                            context.go('/auth');
+                          try {
+                            await remote.signOut();
+                          } on Object {
+                            // Local state is already cleared; still leave.
                           }
+                          router.go('/auth');
+                          authRefreshNotifier.refresh();
                         },
                       ),
                   ],

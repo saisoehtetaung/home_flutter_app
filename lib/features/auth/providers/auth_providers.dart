@@ -28,7 +28,9 @@ final currentUserIdProvider = Provider<String?>((ref) {
     return LocalSessionStore.cachedUserId;
   }
 
-  if (!remote.isConfigured && !kReleaseMode) {
+  if (!remote.isConfigured &&
+      !kReleaseMode &&
+      !LocalSessionStore.signedOutThisSession) {
     return localDevUserId;
   }
   return null;

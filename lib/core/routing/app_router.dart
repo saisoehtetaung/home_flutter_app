@@ -20,8 +20,9 @@ bool _hasUsableIdentity() {
     return true;
   }
   if (!isSupabaseInitialized) {
-    // Debug/profile may run fully local-only without a prior sign-in.
-    return !kReleaseMode;
+    // Debug/profile may run fully local-only without a prior sign-in, unless
+    // the user explicitly signed out.
+    return !kReleaseMode && !LocalSessionStore.signedOutThisSession;
   }
   try {
     return Supabase.instance.client.auth.currentSession != null ||

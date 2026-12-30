@@ -38,9 +38,14 @@ class LocalSessionStore {
     }
   }
 
+  /// True after an explicit sign-out in this app session, so debug local-only
+  /// mode does not silently keep the user "signed in".
+  static bool signedOutThisSession = false;
+
   /// Remembers the signed-in user for offline launches.
   static Future<void> saveUserId(String userId) async {
     cachedUserId = userId;
+    signedOutThisSession = false;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_userIdKey, userId);
   }
@@ -48,8 +53,14 @@ class LocalSessionStore {
   /// Clears offline unlock state (explicit sign-out).
   static Future<void> clear() async {
     cachedUserId = null;
+    signedOutThisSession = true;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_userIdKey);
+  }
+
+  /// Re-enables debug local-only mode after the user chose it explicitly.
+  static void allowLocalOnly() {
+    signedOutThisSession = false;
   }
 
   /// True when a previous sign-in can unlock local data offline.

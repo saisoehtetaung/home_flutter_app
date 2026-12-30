@@ -9,6 +9,7 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../data/local/local_session_store.dart';
 import '../../../data/remote/supabase_client.dart';
 import '../../../data/sync/remote_sync_service.dart';
+import '../providers/auth_providers.dart';
 
 /// Screen for Supabase email/password authentication.
 class AuthScreen extends ConsumerStatefulWidget {
@@ -77,7 +78,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
-                enabled: canAuth && !_isSubmitting,
+                enabled: !_isSubmitting,
                 decoration: const InputDecoration(labelText: 'Email'),
                 validator: AppValidators.email,
               ),
@@ -85,15 +86,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 controller: _passwordController,
                 obscureText: true,
                 autofillHints: const [AutofillHints.password],
-                enabled: canAuth && !_isSubmitting,
+                enabled: !_isSubmitting,
                 decoration: const InputDecoration(labelText: 'Password'),
                 validator: (value) => AppValidators.password(value),
               ),
               const SizedBox(height: 12),
               FilledButton(
-                onPressed: canAuth && !_isSubmitting
-                    ? () => _signIn(context)
-                    : null,
+                onPressed: _isSubmitting ? null : () => _signIn(context),
                 child: _isSubmitting
                     ? const SizedBox(
                         width: 18,
@@ -103,15 +102,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     : const Text('Sign In'),
               ),
               OutlinedButton(
-                onPressed: canAuth && !_isSubmitting
-                    ? () => _signUp(context)
-                    : null,
+                onPressed: _isSubmitting ? null : () => _signUp(context),
                 child: const Text('Sign Up'),
               ),
               if (LocalSessionStore.hasOfflineUser) ...[
                 const SizedBox(height: 16),
                 FilledButton.tonal(
                   onPressed: () {
+                    LocalSessionStore.allowLocalOnly();
+                    ref.invalidate(currentUserIdProvider);
                     authRefreshNotifier.refresh();
                     context.go('/');
                   },
@@ -120,7 +119,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ] else if (!canAuth && !kReleaseMode) ...[
                 const SizedBox(height: 16),
                 FilledButton.tonal(
-                  onPressed: () => context.go('/'),
+                  onPressed: () {
+                    LocalSessionStore.allowLocalOnly();
+                    ref.invalidate(currentUserIdProvider);
+                    authRefreshNotifier.refresh();
+                    context.go('/');
+                  },
                   child: const Text('Continue in local-only mode'),
                 ),
               ],
@@ -194,8 +198,30 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       return;
     }
 
+    final remote = ref.read(appSupabaseClientProvider);
+    if (!remote.isConfigured) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Supabase is not configured. Create config/supabase.env.json '
+              'and run with --dart-define-from-file=config/supabase.env.json.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() => _isSubmitting = true);
     try {
+      if (!remote.isAvailable) {
+        await remote.retryInitialize();
+        authRefreshNotifier.attachIfReady();
+        if (!remote.isAvailable) {
+          throw StateError('Unable to reach the sync server.');
+        }
+      }
       await action();
       if (!context.mounted) {
         return;

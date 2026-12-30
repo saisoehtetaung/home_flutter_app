@@ -235,7 +235,23 @@ class AppSupabaseClient {
     if (!isAvailable) {
       return;
     }
-    await _client.auth.signOut();
+    try {
+      // Local scope clears the stored session without needing the network.
+      await _client.auth.signOut(scope: SignOutScope.local);
+    } on Object catch (error) {
+      assert(() {
+        debugPrint('Sign out error ignored: $error');
+        return true;
+      }());
+    }
+  }
+
+  /// Retries [Supabase.initialize] when credentials exist but init failed.
+  Future<void> retryInitialize() async {
+    if (!config.isConfigured || isSupabaseInitialized) {
+      return;
+    }
+    await initializeSupabaseIfConfigured(config);
   }
 
   /// Pushes a local sync payload to Supabase using upsert.
