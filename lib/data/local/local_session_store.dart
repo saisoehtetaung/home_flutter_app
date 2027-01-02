@@ -13,6 +13,7 @@ class LocalSessionStore {
   LocalSessionStore._();
 
   static const _userIdKey = 'home_offline_user_id';
+  static const _householdIdPrefix = 'home_active_household_';
 
   /// In-memory cache loaded at startup for sync router redirects.
   static String? cachedUserId;
@@ -52,10 +53,29 @@ class LocalSessionStore {
 
   /// Clears offline unlock state (explicit sign-out).
   static Future<void> clear() async {
+    final previousUserId = cachedUserId;
     cachedUserId = null;
     signedOutThisSession = true;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_userIdKey);
+    if (previousUserId != null) {
+      await prefs.remove('$_householdIdPrefix$previousUserId');
+    }
+  }
+
+  /// Remembers the household the user last opened.
+  static Future<void> saveActiveHouseholdId({
+    required String userId,
+    required String householdId,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('$_householdIdPrefix$userId', householdId);
+  }
+
+  /// Returns the last selected household for [userId], if any.
+  static Future<String?> readActiveHouseholdId(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('$_householdIdPrefix$userId');
   }
 
   /// Re-enables debug local-only mode after the user chose it explicitly.

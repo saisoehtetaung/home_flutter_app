@@ -456,6 +456,26 @@ class $HouseholdMembersTable extends HouseholdMembers
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _displayNameMeta = const VerificationMeta(
+    'displayName',
+  );
+  @override
+  late final GeneratedColumn<String> displayName = GeneratedColumn<String>(
+    'display_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _emailMeta = const VerificationMeta('email');
+  @override
+  late final GeneratedColumn<String> email = GeneratedColumn<String>(
+    'email',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _invitedByMeta = const VerificationMeta(
     'invitedBy',
   );
@@ -517,6 +537,8 @@ class $HouseholdMembersTable extends HouseholdMembers
     householdId,
     userId,
     role,
+    displayName,
+    email,
     invitedBy,
     joinedAt,
     createdAt,
@@ -566,6 +588,21 @@ class $HouseholdMembersTable extends HouseholdMembers
       );
     } else if (isInserting) {
       context.missing(_roleMeta);
+    }
+    if (data.containsKey('display_name')) {
+      context.handle(
+        _displayNameMeta,
+        displayName.isAcceptableOrUnknown(
+          data['display_name']!,
+          _displayNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('email')) {
+      context.handle(
+        _emailMeta,
+        email.isAcceptableOrUnknown(data['email']!, _emailMeta),
+      );
     }
     if (data.containsKey('invited_by')) {
       context.handle(
@@ -628,6 +665,14 @@ class $HouseholdMembersTable extends HouseholdMembers
         DriftSqlType.string,
         data['${effectivePrefix}role'],
       )!,
+      displayName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}display_name'],
+      ),
+      email: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}email'],
+      ),
       invitedBy: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}invited_by'],
@@ -662,6 +707,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
   final String householdId;
   final String userId;
   final String role;
+  final String? displayName;
+  final String? email;
   final String? invitedBy;
   final DateTime joinedAt;
   final DateTime createdAt;
@@ -672,6 +719,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
     required this.householdId,
     required this.userId,
     required this.role,
+    this.displayName,
+    this.email,
     this.invitedBy,
     required this.joinedAt,
     required this.createdAt,
@@ -685,6 +734,12 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
     map['household_id'] = Variable<String>(householdId);
     map['user_id'] = Variable<String>(userId);
     map['role'] = Variable<String>(role);
+    if (!nullToAbsent || displayName != null) {
+      map['display_name'] = Variable<String>(displayName);
+    }
+    if (!nullToAbsent || email != null) {
+      map['email'] = Variable<String>(email);
+    }
     if (!nullToAbsent || invitedBy != null) {
       map['invited_by'] = Variable<String>(invitedBy);
     }
@@ -703,6 +758,12 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
       householdId: Value(householdId),
       userId: Value(userId),
       role: Value(role),
+      displayName: displayName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(displayName),
+      email: email == null && nullToAbsent
+          ? const Value.absent()
+          : Value(email),
       invitedBy: invitedBy == null && nullToAbsent
           ? const Value.absent()
           : Value(invitedBy),
@@ -725,6 +786,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
       householdId: serializer.fromJson<String>(json['householdId']),
       userId: serializer.fromJson<String>(json['userId']),
       role: serializer.fromJson<String>(json['role']),
+      displayName: serializer.fromJson<String?>(json['displayName']),
+      email: serializer.fromJson<String?>(json['email']),
       invitedBy: serializer.fromJson<String?>(json['invitedBy']),
       joinedAt: serializer.fromJson<DateTime>(json['joinedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -740,6 +803,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
       'householdId': serializer.toJson<String>(householdId),
       'userId': serializer.toJson<String>(userId),
       'role': serializer.toJson<String>(role),
+      'displayName': serializer.toJson<String?>(displayName),
+      'email': serializer.toJson<String?>(email),
       'invitedBy': serializer.toJson<String?>(invitedBy),
       'joinedAt': serializer.toJson<DateTime>(joinedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -753,6 +818,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
     String? householdId,
     String? userId,
     String? role,
+    Value<String?> displayName = const Value.absent(),
+    Value<String?> email = const Value.absent(),
     Value<String?> invitedBy = const Value.absent(),
     DateTime? joinedAt,
     DateTime? createdAt,
@@ -763,6 +830,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
     householdId: householdId ?? this.householdId,
     userId: userId ?? this.userId,
     role: role ?? this.role,
+    displayName: displayName.present ? displayName.value : this.displayName,
+    email: email.present ? email.value : this.email,
     invitedBy: invitedBy.present ? invitedBy.value : this.invitedBy,
     joinedAt: joinedAt ?? this.joinedAt,
     createdAt: createdAt ?? this.createdAt,
@@ -777,6 +846,10 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
           : this.householdId,
       userId: data.userId.present ? data.userId.value : this.userId,
       role: data.role.present ? data.role.value : this.role,
+      displayName: data.displayName.present
+          ? data.displayName.value
+          : this.displayName,
+      email: data.email.present ? data.email.value : this.email,
       invitedBy: data.invitedBy.present ? data.invitedBy.value : this.invitedBy,
       joinedAt: data.joinedAt.present ? data.joinedAt.value : this.joinedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
@@ -792,6 +865,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
           ..write('householdId: $householdId, ')
           ..write('userId: $userId, ')
           ..write('role: $role, ')
+          ..write('displayName: $displayName, ')
+          ..write('email: $email, ')
           ..write('invitedBy: $invitedBy, ')
           ..write('joinedAt: $joinedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -807,6 +882,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
     householdId,
     userId,
     role,
+    displayName,
+    email,
     invitedBy,
     joinedAt,
     createdAt,
@@ -821,6 +898,8 @@ class HouseholdMember extends DataClass implements Insertable<HouseholdMember> {
           other.householdId == this.householdId &&
           other.userId == this.userId &&
           other.role == this.role &&
+          other.displayName == this.displayName &&
+          other.email == this.email &&
           other.invitedBy == this.invitedBy &&
           other.joinedAt == this.joinedAt &&
           other.createdAt == this.createdAt &&
@@ -833,6 +912,8 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
   final Value<String> householdId;
   final Value<String> userId;
   final Value<String> role;
+  final Value<String?> displayName;
+  final Value<String?> email;
   final Value<String?> invitedBy;
   final Value<DateTime> joinedAt;
   final Value<DateTime> createdAt;
@@ -844,6 +925,8 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
     this.householdId = const Value.absent(),
     this.userId = const Value.absent(),
     this.role = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.email = const Value.absent(),
     this.invitedBy = const Value.absent(),
     this.joinedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -856,6 +939,8 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
     required String householdId,
     required String userId,
     required String role,
+    this.displayName = const Value.absent(),
+    this.email = const Value.absent(),
     this.invitedBy = const Value.absent(),
     required DateTime joinedAt,
     required DateTime createdAt,
@@ -874,6 +959,8 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
     Expression<String>? householdId,
     Expression<String>? userId,
     Expression<String>? role,
+    Expression<String>? displayName,
+    Expression<String>? email,
     Expression<String>? invitedBy,
     Expression<DateTime>? joinedAt,
     Expression<DateTime>? createdAt,
@@ -886,6 +973,8 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
       if (householdId != null) 'household_id': householdId,
       if (userId != null) 'user_id': userId,
       if (role != null) 'role': role,
+      if (displayName != null) 'display_name': displayName,
+      if (email != null) 'email': email,
       if (invitedBy != null) 'invited_by': invitedBy,
       if (joinedAt != null) 'joined_at': joinedAt,
       if (createdAt != null) 'created_at': createdAt,
@@ -900,6 +989,8 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
     Value<String>? householdId,
     Value<String>? userId,
     Value<String>? role,
+    Value<String?>? displayName,
+    Value<String?>? email,
     Value<String?>? invitedBy,
     Value<DateTime>? joinedAt,
     Value<DateTime>? createdAt,
@@ -912,6 +1003,8 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
       householdId: householdId ?? this.householdId,
       userId: userId ?? this.userId,
       role: role ?? this.role,
+      displayName: displayName ?? this.displayName,
+      email: email ?? this.email,
       invitedBy: invitedBy ?? this.invitedBy,
       joinedAt: joinedAt ?? this.joinedAt,
       createdAt: createdAt ?? this.createdAt,
@@ -935,6 +1028,12 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
     }
     if (role.present) {
       map['role'] = Variable<String>(role.value);
+    }
+    if (displayName.present) {
+      map['display_name'] = Variable<String>(displayName.value);
+    }
+    if (email.present) {
+      map['email'] = Variable<String>(email.value);
     }
     if (invitedBy.present) {
       map['invited_by'] = Variable<String>(invitedBy.value);
@@ -964,6 +1063,8 @@ class HouseholdMembersCompanion extends UpdateCompanion<HouseholdMember> {
           ..write('householdId: $householdId, ')
           ..write('userId: $userId, ')
           ..write('role: $role, ')
+          ..write('displayName: $displayName, ')
+          ..write('email: $email, ')
           ..write('invitedBy: $invitedBy, ')
           ..write('joinedAt: $joinedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -4242,6 +4343,1664 @@ class MonthlyAccountBalancesCompanion
   }
 }
 
+class $HouseholdMonthAccountTotalsTable extends HouseholdMonthAccountTotals
+    with
+        TableInfo<
+          $HouseholdMonthAccountTotalsTable,
+          HouseholdMonthAccountTotal
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $HouseholdMonthAccountTotalsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _householdIdMeta = const VerificationMeta(
+    'householdId',
+  );
+  @override
+  late final GeneratedColumn<String> householdId = GeneratedColumn<String>(
+    'household_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _monthMeta = const VerificationMeta('month');
+  @override
+  late final GeneratedColumn<String> month = GeneratedColumn<String>(
+    'month',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _totalIncomeMinorMeta = const VerificationMeta(
+    'totalIncomeMinor',
+  );
+  @override
+  late final GeneratedColumn<int> totalIncomeMinor = GeneratedColumn<int>(
+    'total_income_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _totalExpenseMinorMeta = const VerificationMeta(
+    'totalExpenseMinor',
+  );
+  @override
+  late final GeneratedColumn<int> totalExpenseMinor = GeneratedColumn<int>(
+    'total_expense_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _transferInMinorMeta = const VerificationMeta(
+    'transferInMinor',
+  );
+  @override
+  late final GeneratedColumn<int> transferInMinor = GeneratedColumn<int>(
+    'transfer_in_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _transferOutMinorMeta = const VerificationMeta(
+    'transferOutMinor',
+  );
+  @override
+  late final GeneratedColumn<int> transferOutMinor = GeneratedColumn<int>(
+    'transfer_out_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    householdId,
+    accountId,
+    month,
+    totalIncomeMinor,
+    totalExpenseMinor,
+    transferInMinor,
+    transferOutMinor,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'household_month_account_totals';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<HouseholdMonthAccountTotal> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('household_id')) {
+      context.handle(
+        _householdIdMeta,
+        householdId.isAcceptableOrUnknown(
+          data['household_id']!,
+          _householdIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_householdIdMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('month')) {
+      context.handle(
+        _monthMeta,
+        month.isAcceptableOrUnknown(data['month']!, _monthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_monthMeta);
+    }
+    if (data.containsKey('total_income_minor')) {
+      context.handle(
+        _totalIncomeMinorMeta,
+        totalIncomeMinor.isAcceptableOrUnknown(
+          data['total_income_minor']!,
+          _totalIncomeMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_totalIncomeMinorMeta);
+    }
+    if (data.containsKey('total_expense_minor')) {
+      context.handle(
+        _totalExpenseMinorMeta,
+        totalExpenseMinor.isAcceptableOrUnknown(
+          data['total_expense_minor']!,
+          _totalExpenseMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_totalExpenseMinorMeta);
+    }
+    if (data.containsKey('transfer_in_minor')) {
+      context.handle(
+        _transferInMinorMeta,
+        transferInMinor.isAcceptableOrUnknown(
+          data['transfer_in_minor']!,
+          _transferInMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transferInMinorMeta);
+    }
+    if (data.containsKey('transfer_out_minor')) {
+      context.handle(
+        _transferOutMinorMeta,
+        transferOutMinor.isAcceptableOrUnknown(
+          data['transfer_out_minor']!,
+          _transferOutMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transferOutMinorMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  HouseholdMonthAccountTotal map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return HouseholdMonthAccountTotal(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      householdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}household_id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      month: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}month'],
+      )!,
+      totalIncomeMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_income_minor'],
+      )!,
+      totalExpenseMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_expense_minor'],
+      )!,
+      transferInMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transfer_in_minor'],
+      )!,
+      transferOutMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transfer_out_minor'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $HouseholdMonthAccountTotalsTable createAlias(String alias) {
+    return $HouseholdMonthAccountTotalsTable(attachedDatabase, alias);
+  }
+}
+
+class HouseholdMonthAccountTotal extends DataClass
+    implements Insertable<HouseholdMonthAccountTotal> {
+  final String id;
+  final String householdId;
+  final String accountId;
+  final String month;
+  final int totalIncomeMinor;
+  final int totalExpenseMinor;
+  final int transferInMinor;
+  final int transferOutMinor;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const HouseholdMonthAccountTotal({
+    required this.id,
+    required this.householdId,
+    required this.accountId,
+    required this.month,
+    required this.totalIncomeMinor,
+    required this.totalExpenseMinor,
+    required this.transferInMinor,
+    required this.transferOutMinor,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['household_id'] = Variable<String>(householdId);
+    map['account_id'] = Variable<String>(accountId);
+    map['month'] = Variable<String>(month);
+    map['total_income_minor'] = Variable<int>(totalIncomeMinor);
+    map['total_expense_minor'] = Variable<int>(totalExpenseMinor);
+    map['transfer_in_minor'] = Variable<int>(transferInMinor);
+    map['transfer_out_minor'] = Variable<int>(transferOutMinor);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  HouseholdMonthAccountTotalsCompanion toCompanion(bool nullToAbsent) {
+    return HouseholdMonthAccountTotalsCompanion(
+      id: Value(id),
+      householdId: Value(householdId),
+      accountId: Value(accountId),
+      month: Value(month),
+      totalIncomeMinor: Value(totalIncomeMinor),
+      totalExpenseMinor: Value(totalExpenseMinor),
+      transferInMinor: Value(transferInMinor),
+      transferOutMinor: Value(transferOutMinor),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory HouseholdMonthAccountTotal.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return HouseholdMonthAccountTotal(
+      id: serializer.fromJson<String>(json['id']),
+      householdId: serializer.fromJson<String>(json['householdId']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      month: serializer.fromJson<String>(json['month']),
+      totalIncomeMinor: serializer.fromJson<int>(json['totalIncomeMinor']),
+      totalExpenseMinor: serializer.fromJson<int>(json['totalExpenseMinor']),
+      transferInMinor: serializer.fromJson<int>(json['transferInMinor']),
+      transferOutMinor: serializer.fromJson<int>(json['transferOutMinor']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'householdId': serializer.toJson<String>(householdId),
+      'accountId': serializer.toJson<String>(accountId),
+      'month': serializer.toJson<String>(month),
+      'totalIncomeMinor': serializer.toJson<int>(totalIncomeMinor),
+      'totalExpenseMinor': serializer.toJson<int>(totalExpenseMinor),
+      'transferInMinor': serializer.toJson<int>(transferInMinor),
+      'transferOutMinor': serializer.toJson<int>(transferOutMinor),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  HouseholdMonthAccountTotal copyWith({
+    String? id,
+    String? householdId,
+    String? accountId,
+    String? month,
+    int? totalIncomeMinor,
+    int? totalExpenseMinor,
+    int? transferInMinor,
+    int? transferOutMinor,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => HouseholdMonthAccountTotal(
+    id: id ?? this.id,
+    householdId: householdId ?? this.householdId,
+    accountId: accountId ?? this.accountId,
+    month: month ?? this.month,
+    totalIncomeMinor: totalIncomeMinor ?? this.totalIncomeMinor,
+    totalExpenseMinor: totalExpenseMinor ?? this.totalExpenseMinor,
+    transferInMinor: transferInMinor ?? this.transferInMinor,
+    transferOutMinor: transferOutMinor ?? this.transferOutMinor,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  HouseholdMonthAccountTotal copyWithCompanion(
+    HouseholdMonthAccountTotalsCompanion data,
+  ) {
+    return HouseholdMonthAccountTotal(
+      id: data.id.present ? data.id.value : this.id,
+      householdId: data.householdId.present
+          ? data.householdId.value
+          : this.householdId,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      month: data.month.present ? data.month.value : this.month,
+      totalIncomeMinor: data.totalIncomeMinor.present
+          ? data.totalIncomeMinor.value
+          : this.totalIncomeMinor,
+      totalExpenseMinor: data.totalExpenseMinor.present
+          ? data.totalExpenseMinor.value
+          : this.totalExpenseMinor,
+      transferInMinor: data.transferInMinor.present
+          ? data.transferInMinor.value
+          : this.transferInMinor,
+      transferOutMinor: data.transferOutMinor.present
+          ? data.transferOutMinor.value
+          : this.transferOutMinor,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HouseholdMonthAccountTotal(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('accountId: $accountId, ')
+          ..write('month: $month, ')
+          ..write('totalIncomeMinor: $totalIncomeMinor, ')
+          ..write('totalExpenseMinor: $totalExpenseMinor, ')
+          ..write('transferInMinor: $transferInMinor, ')
+          ..write('transferOutMinor: $transferOutMinor, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    householdId,
+    accountId,
+    month,
+    totalIncomeMinor,
+    totalExpenseMinor,
+    transferInMinor,
+    transferOutMinor,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HouseholdMonthAccountTotal &&
+          other.id == this.id &&
+          other.householdId == this.householdId &&
+          other.accountId == this.accountId &&
+          other.month == this.month &&
+          other.totalIncomeMinor == this.totalIncomeMinor &&
+          other.totalExpenseMinor == this.totalExpenseMinor &&
+          other.transferInMinor == this.transferInMinor &&
+          other.transferOutMinor == this.transferOutMinor &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class HouseholdMonthAccountTotalsCompanion
+    extends UpdateCompanion<HouseholdMonthAccountTotal> {
+  final Value<String> id;
+  final Value<String> householdId;
+  final Value<String> accountId;
+  final Value<String> month;
+  final Value<int> totalIncomeMinor;
+  final Value<int> totalExpenseMinor;
+  final Value<int> transferInMinor;
+  final Value<int> transferOutMinor;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const HouseholdMonthAccountTotalsCompanion({
+    this.id = const Value.absent(),
+    this.householdId = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.month = const Value.absent(),
+    this.totalIncomeMinor = const Value.absent(),
+    this.totalExpenseMinor = const Value.absent(),
+    this.transferInMinor = const Value.absent(),
+    this.transferOutMinor = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  HouseholdMonthAccountTotalsCompanion.insert({
+    required String id,
+    required String householdId,
+    required String accountId,
+    required String month,
+    required int totalIncomeMinor,
+    required int totalExpenseMinor,
+    required int transferInMinor,
+    required int transferOutMinor,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       householdId = Value(householdId),
+       accountId = Value(accountId),
+       month = Value(month),
+       totalIncomeMinor = Value(totalIncomeMinor),
+       totalExpenseMinor = Value(totalExpenseMinor),
+       transferInMinor = Value(transferInMinor),
+       transferOutMinor = Value(transferOutMinor),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<HouseholdMonthAccountTotal> custom({
+    Expression<String>? id,
+    Expression<String>? householdId,
+    Expression<String>? accountId,
+    Expression<String>? month,
+    Expression<int>? totalIncomeMinor,
+    Expression<int>? totalExpenseMinor,
+    Expression<int>? transferInMinor,
+    Expression<int>? transferOutMinor,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (householdId != null) 'household_id': householdId,
+      if (accountId != null) 'account_id': accountId,
+      if (month != null) 'month': month,
+      if (totalIncomeMinor != null) 'total_income_minor': totalIncomeMinor,
+      if (totalExpenseMinor != null) 'total_expense_minor': totalExpenseMinor,
+      if (transferInMinor != null) 'transfer_in_minor': transferInMinor,
+      if (transferOutMinor != null) 'transfer_out_minor': transferOutMinor,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  HouseholdMonthAccountTotalsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? householdId,
+    Value<String>? accountId,
+    Value<String>? month,
+    Value<int>? totalIncomeMinor,
+    Value<int>? totalExpenseMinor,
+    Value<int>? transferInMinor,
+    Value<int>? transferOutMinor,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return HouseholdMonthAccountTotalsCompanion(
+      id: id ?? this.id,
+      householdId: householdId ?? this.householdId,
+      accountId: accountId ?? this.accountId,
+      month: month ?? this.month,
+      totalIncomeMinor: totalIncomeMinor ?? this.totalIncomeMinor,
+      totalExpenseMinor: totalExpenseMinor ?? this.totalExpenseMinor,
+      transferInMinor: transferInMinor ?? this.transferInMinor,
+      transferOutMinor: transferOutMinor ?? this.transferOutMinor,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (householdId.present) {
+      map['household_id'] = Variable<String>(householdId.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (month.present) {
+      map['month'] = Variable<String>(month.value);
+    }
+    if (totalIncomeMinor.present) {
+      map['total_income_minor'] = Variable<int>(totalIncomeMinor.value);
+    }
+    if (totalExpenseMinor.present) {
+      map['total_expense_minor'] = Variable<int>(totalExpenseMinor.value);
+    }
+    if (transferInMinor.present) {
+      map['transfer_in_minor'] = Variable<int>(transferInMinor.value);
+    }
+    if (transferOutMinor.present) {
+      map['transfer_out_minor'] = Variable<int>(transferOutMinor.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HouseholdMonthAccountTotalsCompanion(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('accountId: $accountId, ')
+          ..write('month: $month, ')
+          ..write('totalIncomeMinor: $totalIncomeMinor, ')
+          ..write('totalExpenseMinor: $totalExpenseMinor, ')
+          ..write('transferInMinor: $transferInMinor, ')
+          ..write('transferOutMinor: $transferOutMinor, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $HouseholdMonthCategoryTotalsTable extends HouseholdMonthCategoryTotals
+    with
+        TableInfo<
+          $HouseholdMonthCategoryTotalsTable,
+          HouseholdMonthCategoryTotal
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $HouseholdMonthCategoryTotalsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _householdIdMeta = const VerificationMeta(
+    'householdId',
+  );
+  @override
+  late final GeneratedColumn<String> householdId = GeneratedColumn<String>(
+    'household_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+    'category_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _monthMeta = const VerificationMeta('month');
+  @override
+  late final GeneratedColumn<String> month = GeneratedColumn<String>(
+    'month',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMinorMeta = const VerificationMeta(
+    'amountMinor',
+  );
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+    'amount_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    householdId,
+    categoryId,
+    month,
+    amountMinor,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'household_month_category_totals';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<HouseholdMonthCategoryTotal> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('household_id')) {
+      context.handle(
+        _householdIdMeta,
+        householdId.isAcceptableOrUnknown(
+          data['household_id']!,
+          _householdIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_householdIdMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('month')) {
+      context.handle(
+        _monthMeta,
+        month.isAcceptableOrUnknown(data['month']!, _monthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_monthMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+        _amountMinorMeta,
+        amountMinor.isAcceptableOrUnknown(
+          data['amount_minor']!,
+          _amountMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  HouseholdMonthCategoryTotal map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return HouseholdMonthCategoryTotal(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      householdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}household_id'],
+      )!,
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_id'],
+      )!,
+      month: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}month'],
+      )!,
+      amountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_minor'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $HouseholdMonthCategoryTotalsTable createAlias(String alias) {
+    return $HouseholdMonthCategoryTotalsTable(attachedDatabase, alias);
+  }
+}
+
+class HouseholdMonthCategoryTotal extends DataClass
+    implements Insertable<HouseholdMonthCategoryTotal> {
+  final String id;
+  final String householdId;
+  final String categoryId;
+  final String month;
+  final int amountMinor;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const HouseholdMonthCategoryTotal({
+    required this.id,
+    required this.householdId,
+    required this.categoryId,
+    required this.month,
+    required this.amountMinor,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['household_id'] = Variable<String>(householdId);
+    map['category_id'] = Variable<String>(categoryId);
+    map['month'] = Variable<String>(month);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  HouseholdMonthCategoryTotalsCompanion toCompanion(bool nullToAbsent) {
+    return HouseholdMonthCategoryTotalsCompanion(
+      id: Value(id),
+      householdId: Value(householdId),
+      categoryId: Value(categoryId),
+      month: Value(month),
+      amountMinor: Value(amountMinor),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory HouseholdMonthCategoryTotal.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return HouseholdMonthCategoryTotal(
+      id: serializer.fromJson<String>(json['id']),
+      householdId: serializer.fromJson<String>(json['householdId']),
+      categoryId: serializer.fromJson<String>(json['categoryId']),
+      month: serializer.fromJson<String>(json['month']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'householdId': serializer.toJson<String>(householdId),
+      'categoryId': serializer.toJson<String>(categoryId),
+      'month': serializer.toJson<String>(month),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  HouseholdMonthCategoryTotal copyWith({
+    String? id,
+    String? householdId,
+    String? categoryId,
+    String? month,
+    int? amountMinor,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => HouseholdMonthCategoryTotal(
+    id: id ?? this.id,
+    householdId: householdId ?? this.householdId,
+    categoryId: categoryId ?? this.categoryId,
+    month: month ?? this.month,
+    amountMinor: amountMinor ?? this.amountMinor,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  HouseholdMonthCategoryTotal copyWithCompanion(
+    HouseholdMonthCategoryTotalsCompanion data,
+  ) {
+    return HouseholdMonthCategoryTotal(
+      id: data.id.present ? data.id.value : this.id,
+      householdId: data.householdId.present
+          ? data.householdId.value
+          : this.householdId,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      month: data.month.present ? data.month.value : this.month,
+      amountMinor: data.amountMinor.present
+          ? data.amountMinor.value
+          : this.amountMinor,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HouseholdMonthCategoryTotal(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('month: $month, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    householdId,
+    categoryId,
+    month,
+    amountMinor,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HouseholdMonthCategoryTotal &&
+          other.id == this.id &&
+          other.householdId == this.householdId &&
+          other.categoryId == this.categoryId &&
+          other.month == this.month &&
+          other.amountMinor == this.amountMinor &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class HouseholdMonthCategoryTotalsCompanion
+    extends UpdateCompanion<HouseholdMonthCategoryTotal> {
+  final Value<String> id;
+  final Value<String> householdId;
+  final Value<String> categoryId;
+  final Value<String> month;
+  final Value<int> amountMinor;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const HouseholdMonthCategoryTotalsCompanion({
+    this.id = const Value.absent(),
+    this.householdId = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.month = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  HouseholdMonthCategoryTotalsCompanion.insert({
+    required String id,
+    required String householdId,
+    required String categoryId,
+    required String month,
+    required int amountMinor,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       householdId = Value(householdId),
+       categoryId = Value(categoryId),
+       month = Value(month),
+       amountMinor = Value(amountMinor),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<HouseholdMonthCategoryTotal> custom({
+    Expression<String>? id,
+    Expression<String>? householdId,
+    Expression<String>? categoryId,
+    Expression<String>? month,
+    Expression<int>? amountMinor,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (householdId != null) 'household_id': householdId,
+      if (categoryId != null) 'category_id': categoryId,
+      if (month != null) 'month': month,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  HouseholdMonthCategoryTotalsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? householdId,
+    Value<String>? categoryId,
+    Value<String>? month,
+    Value<int>? amountMinor,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return HouseholdMonthCategoryTotalsCompanion(
+      id: id ?? this.id,
+      householdId: householdId ?? this.householdId,
+      categoryId: categoryId ?? this.categoryId,
+      month: month ?? this.month,
+      amountMinor: amountMinor ?? this.amountMinor,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (householdId.present) {
+      map['household_id'] = Variable<String>(householdId.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
+    }
+    if (month.present) {
+      map['month'] = Variable<String>(month.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HouseholdMonthCategoryTotalsCompanion(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('month: $month, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $HouseholdMonthMemberTotalsTable extends HouseholdMonthMemberTotals
+    with
+        TableInfo<$HouseholdMonthMemberTotalsTable, HouseholdMonthMemberTotal> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $HouseholdMonthMemberTotalsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _householdIdMeta = const VerificationMeta(
+    'householdId',
+  );
+  @override
+  late final GeneratedColumn<String> householdId = GeneratedColumn<String>(
+    'household_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _monthMeta = const VerificationMeta('month');
+  @override
+  late final GeneratedColumn<String> month = GeneratedColumn<String>(
+    'month',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _totalIncomeMinorMeta = const VerificationMeta(
+    'totalIncomeMinor',
+  );
+  @override
+  late final GeneratedColumn<int> totalIncomeMinor = GeneratedColumn<int>(
+    'total_income_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _totalExpenseMinorMeta = const VerificationMeta(
+    'totalExpenseMinor',
+  );
+  @override
+  late final GeneratedColumn<int> totalExpenseMinor = GeneratedColumn<int>(
+    'total_expense_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    householdId,
+    userId,
+    month,
+    totalIncomeMinor,
+    totalExpenseMinor,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'household_month_member_totals';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<HouseholdMonthMemberTotal> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('household_id')) {
+      context.handle(
+        _householdIdMeta,
+        householdId.isAcceptableOrUnknown(
+          data['household_id']!,
+          _householdIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_householdIdMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('month')) {
+      context.handle(
+        _monthMeta,
+        month.isAcceptableOrUnknown(data['month']!, _monthMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_monthMeta);
+    }
+    if (data.containsKey('total_income_minor')) {
+      context.handle(
+        _totalIncomeMinorMeta,
+        totalIncomeMinor.isAcceptableOrUnknown(
+          data['total_income_minor']!,
+          _totalIncomeMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_totalIncomeMinorMeta);
+    }
+    if (data.containsKey('total_expense_minor')) {
+      context.handle(
+        _totalExpenseMinorMeta,
+        totalExpenseMinor.isAcceptableOrUnknown(
+          data['total_expense_minor']!,
+          _totalExpenseMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_totalExpenseMinorMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  HouseholdMonthMemberTotal map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return HouseholdMonthMemberTotal(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      householdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}household_id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      month: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}month'],
+      )!,
+      totalIncomeMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_income_minor'],
+      )!,
+      totalExpenseMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_expense_minor'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $HouseholdMonthMemberTotalsTable createAlias(String alias) {
+    return $HouseholdMonthMemberTotalsTable(attachedDatabase, alias);
+  }
+}
+
+class HouseholdMonthMemberTotal extends DataClass
+    implements Insertable<HouseholdMonthMemberTotal> {
+  final String id;
+  final String householdId;
+  final String userId;
+  final String month;
+  final int totalIncomeMinor;
+  final int totalExpenseMinor;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const HouseholdMonthMemberTotal({
+    required this.id,
+    required this.householdId,
+    required this.userId,
+    required this.month,
+    required this.totalIncomeMinor,
+    required this.totalExpenseMinor,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['household_id'] = Variable<String>(householdId);
+    map['user_id'] = Variable<String>(userId);
+    map['month'] = Variable<String>(month);
+    map['total_income_minor'] = Variable<int>(totalIncomeMinor);
+    map['total_expense_minor'] = Variable<int>(totalExpenseMinor);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  HouseholdMonthMemberTotalsCompanion toCompanion(bool nullToAbsent) {
+    return HouseholdMonthMemberTotalsCompanion(
+      id: Value(id),
+      householdId: Value(householdId),
+      userId: Value(userId),
+      month: Value(month),
+      totalIncomeMinor: Value(totalIncomeMinor),
+      totalExpenseMinor: Value(totalExpenseMinor),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory HouseholdMonthMemberTotal.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return HouseholdMonthMemberTotal(
+      id: serializer.fromJson<String>(json['id']),
+      householdId: serializer.fromJson<String>(json['householdId']),
+      userId: serializer.fromJson<String>(json['userId']),
+      month: serializer.fromJson<String>(json['month']),
+      totalIncomeMinor: serializer.fromJson<int>(json['totalIncomeMinor']),
+      totalExpenseMinor: serializer.fromJson<int>(json['totalExpenseMinor']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'householdId': serializer.toJson<String>(householdId),
+      'userId': serializer.toJson<String>(userId),
+      'month': serializer.toJson<String>(month),
+      'totalIncomeMinor': serializer.toJson<int>(totalIncomeMinor),
+      'totalExpenseMinor': serializer.toJson<int>(totalExpenseMinor),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  HouseholdMonthMemberTotal copyWith({
+    String? id,
+    String? householdId,
+    String? userId,
+    String? month,
+    int? totalIncomeMinor,
+    int? totalExpenseMinor,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => HouseholdMonthMemberTotal(
+    id: id ?? this.id,
+    householdId: householdId ?? this.householdId,
+    userId: userId ?? this.userId,
+    month: month ?? this.month,
+    totalIncomeMinor: totalIncomeMinor ?? this.totalIncomeMinor,
+    totalExpenseMinor: totalExpenseMinor ?? this.totalExpenseMinor,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  HouseholdMonthMemberTotal copyWithCompanion(
+    HouseholdMonthMemberTotalsCompanion data,
+  ) {
+    return HouseholdMonthMemberTotal(
+      id: data.id.present ? data.id.value : this.id,
+      householdId: data.householdId.present
+          ? data.householdId.value
+          : this.householdId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      month: data.month.present ? data.month.value : this.month,
+      totalIncomeMinor: data.totalIncomeMinor.present
+          ? data.totalIncomeMinor.value
+          : this.totalIncomeMinor,
+      totalExpenseMinor: data.totalExpenseMinor.present
+          ? data.totalExpenseMinor.value
+          : this.totalExpenseMinor,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HouseholdMonthMemberTotal(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('userId: $userId, ')
+          ..write('month: $month, ')
+          ..write('totalIncomeMinor: $totalIncomeMinor, ')
+          ..write('totalExpenseMinor: $totalExpenseMinor, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    householdId,
+    userId,
+    month,
+    totalIncomeMinor,
+    totalExpenseMinor,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HouseholdMonthMemberTotal &&
+          other.id == this.id &&
+          other.householdId == this.householdId &&
+          other.userId == this.userId &&
+          other.month == this.month &&
+          other.totalIncomeMinor == this.totalIncomeMinor &&
+          other.totalExpenseMinor == this.totalExpenseMinor &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class HouseholdMonthMemberTotalsCompanion
+    extends UpdateCompanion<HouseholdMonthMemberTotal> {
+  final Value<String> id;
+  final Value<String> householdId;
+  final Value<String> userId;
+  final Value<String> month;
+  final Value<int> totalIncomeMinor;
+  final Value<int> totalExpenseMinor;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const HouseholdMonthMemberTotalsCompanion({
+    this.id = const Value.absent(),
+    this.householdId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.month = const Value.absent(),
+    this.totalIncomeMinor = const Value.absent(),
+    this.totalExpenseMinor = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  HouseholdMonthMemberTotalsCompanion.insert({
+    required String id,
+    required String householdId,
+    required String userId,
+    required String month,
+    required int totalIncomeMinor,
+    required int totalExpenseMinor,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       householdId = Value(householdId),
+       userId = Value(userId),
+       month = Value(month),
+       totalIncomeMinor = Value(totalIncomeMinor),
+       totalExpenseMinor = Value(totalExpenseMinor),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<HouseholdMonthMemberTotal> custom({
+    Expression<String>? id,
+    Expression<String>? householdId,
+    Expression<String>? userId,
+    Expression<String>? month,
+    Expression<int>? totalIncomeMinor,
+    Expression<int>? totalExpenseMinor,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (householdId != null) 'household_id': householdId,
+      if (userId != null) 'user_id': userId,
+      if (month != null) 'month': month,
+      if (totalIncomeMinor != null) 'total_income_minor': totalIncomeMinor,
+      if (totalExpenseMinor != null) 'total_expense_minor': totalExpenseMinor,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  HouseholdMonthMemberTotalsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? householdId,
+    Value<String>? userId,
+    Value<String>? month,
+    Value<int>? totalIncomeMinor,
+    Value<int>? totalExpenseMinor,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return HouseholdMonthMemberTotalsCompanion(
+      id: id ?? this.id,
+      householdId: householdId ?? this.householdId,
+      userId: userId ?? this.userId,
+      month: month ?? this.month,
+      totalIncomeMinor: totalIncomeMinor ?? this.totalIncomeMinor,
+      totalExpenseMinor: totalExpenseMinor ?? this.totalExpenseMinor,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (householdId.present) {
+      map['household_id'] = Variable<String>(householdId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (month.present) {
+      map['month'] = Variable<String>(month.value);
+    }
+    if (totalIncomeMinor.present) {
+      map['total_income_minor'] = Variable<int>(totalIncomeMinor.value);
+    }
+    if (totalExpenseMinor.present) {
+      map['total_expense_minor'] = Variable<int>(totalExpenseMinor.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HouseholdMonthMemberTotalsCompanion(')
+          ..write('id: $id, ')
+          ..write('householdId: $householdId, ')
+          ..write('userId: $userId, ')
+          ..write('month: $month, ')
+          ..write('totalIncomeMinor: $totalIncomeMinor, ')
+          ..write('totalExpenseMinor: $totalExpenseMinor, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SyncQueueItemsTable extends SyncQueueItems
     with TableInfo<$SyncQueueItemsTable, SyncQueueItem> {
   @override
@@ -4733,6 +6492,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $MonthlyAccountBalancesTable monthlyAccountBalances =
       $MonthlyAccountBalancesTable(this);
+  late final $HouseholdMonthAccountTotalsTable householdMonthAccountTotals =
+      $HouseholdMonthAccountTotalsTable(this);
+  late final $HouseholdMonthCategoryTotalsTable householdMonthCategoryTotals =
+      $HouseholdMonthCategoryTotalsTable(this);
+  late final $HouseholdMonthMemberTotalsTable householdMonthMemberTotals =
+      $HouseholdMonthMemberTotalsTable(this);
   late final $SyncQueueItemsTable syncQueueItems = $SyncQueueItemsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -4746,6 +6511,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     financeTransactions,
     monthlyClosures,
     monthlyAccountBalances,
+    householdMonthAccountTotals,
+    householdMonthCategoryTotals,
+    householdMonthMemberTotals,
     syncQueueItems,
   ];
 }
@@ -4972,6 +6740,8 @@ typedef $$HouseholdMembersTableCreateCompanionBuilder =
       required String householdId,
       required String userId,
       required String role,
+      Value<String?> displayName,
+      Value<String?> email,
       Value<String?> invitedBy,
       required DateTime joinedAt,
       required DateTime createdAt,
@@ -4985,6 +6755,8 @@ typedef $$HouseholdMembersTableUpdateCompanionBuilder =
       Value<String> householdId,
       Value<String> userId,
       Value<String> role,
+      Value<String?> displayName,
+      Value<String?> email,
       Value<String?> invitedBy,
       Value<DateTime> joinedAt,
       Value<DateTime> createdAt,
@@ -5019,6 +6791,16 @@ class $$HouseholdMembersTableFilterComposer
 
   ColumnFilters<String> get role => $composableBuilder(
     column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get email => $composableBuilder(
+    column: $table.email,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5077,6 +6859,16 @@ class $$HouseholdMembersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get email => $composableBuilder(
+    column: $table.email,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get invitedBy => $composableBuilder(
     column: $table.invitedBy,
     builder: (column) => ColumnOrderings(column),
@@ -5125,6 +6917,14 @@ class $$HouseholdMembersTableAnnotationComposer
 
   GeneratedColumn<String> get role =>
       $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get email =>
+      $composableBuilder(column: $table.email, builder: (column) => column);
 
   GeneratedColumn<String> get invitedBy =>
       $composableBuilder(column: $table.invitedBy, builder: (column) => column);
@@ -5183,6 +6983,8 @@ class $$HouseholdMembersTableTableManager
                 Value<String> householdId = const Value.absent(),
                 Value<String> userId = const Value.absent(),
                 Value<String> role = const Value.absent(),
+                Value<String?> displayName = const Value.absent(),
+                Value<String?> email = const Value.absent(),
                 Value<String?> invitedBy = const Value.absent(),
                 Value<DateTime> joinedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -5194,6 +6996,8 @@ class $$HouseholdMembersTableTableManager
                 householdId: householdId,
                 userId: userId,
                 role: role,
+                displayName: displayName,
+                email: email,
                 invitedBy: invitedBy,
                 joinedAt: joinedAt,
                 createdAt: createdAt,
@@ -5207,6 +7011,8 @@ class $$HouseholdMembersTableTableManager
                 required String householdId,
                 required String userId,
                 required String role,
+                Value<String?> displayName = const Value.absent(),
+                Value<String?> email = const Value.absent(),
                 Value<String?> invitedBy = const Value.absent(),
                 required DateTime joinedAt,
                 required DateTime createdAt,
@@ -5218,6 +7024,8 @@ class $$HouseholdMembersTableTableManager
                 householdId: householdId,
                 userId: userId,
                 role: role,
+                displayName: displayName,
+                email: email,
                 invitedBy: invitedBy,
                 joinedAt: joinedAt,
                 createdAt: createdAt,
@@ -6843,6 +8651,875 @@ typedef $$MonthlyAccountBalancesTableProcessedTableManager =
       MonthlyAccountBalance,
       PrefetchHooks Function()
     >;
+typedef $$HouseholdMonthAccountTotalsTableCreateCompanionBuilder =
+    HouseholdMonthAccountTotalsCompanion Function({
+      required String id,
+      required String householdId,
+      required String accountId,
+      required String month,
+      required int totalIncomeMinor,
+      required int totalExpenseMinor,
+      required int transferInMinor,
+      required int transferOutMinor,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$HouseholdMonthAccountTotalsTableUpdateCompanionBuilder =
+    HouseholdMonthAccountTotalsCompanion Function({
+      Value<String> id,
+      Value<String> householdId,
+      Value<String> accountId,
+      Value<String> month,
+      Value<int> totalIncomeMinor,
+      Value<int> totalExpenseMinor,
+      Value<int> transferInMinor,
+      Value<int> transferOutMinor,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$HouseholdMonthAccountTotalsTableFilterComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthAccountTotalsTable> {
+  $$HouseholdMonthAccountTotalsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalIncomeMinor => $composableBuilder(
+    column: $table.totalIncomeMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalExpenseMinor => $composableBuilder(
+    column: $table.totalExpenseMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get transferInMinor => $composableBuilder(
+    column: $table.transferInMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get transferOutMinor => $composableBuilder(
+    column: $table.transferOutMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$HouseholdMonthAccountTotalsTableOrderingComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthAccountTotalsTable> {
+  $$HouseholdMonthAccountTotalsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get accountId => $composableBuilder(
+    column: $table.accountId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalIncomeMinor => $composableBuilder(
+    column: $table.totalIncomeMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalExpenseMinor => $composableBuilder(
+    column: $table.totalExpenseMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get transferInMinor => $composableBuilder(
+    column: $table.transferInMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get transferOutMinor => $composableBuilder(
+    column: $table.transferOutMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$HouseholdMonthAccountTotalsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthAccountTotalsTable> {
+  $$HouseholdMonthAccountTotalsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get accountId =>
+      $composableBuilder(column: $table.accountId, builder: (column) => column);
+
+  GeneratedColumn<String> get month =>
+      $composableBuilder(column: $table.month, builder: (column) => column);
+
+  GeneratedColumn<int> get totalIncomeMinor => $composableBuilder(
+    column: $table.totalIncomeMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalExpenseMinor => $composableBuilder(
+    column: $table.totalExpenseMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get transferInMinor => $composableBuilder(
+    column: $table.transferInMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get transferOutMinor => $composableBuilder(
+    column: $table.transferOutMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$HouseholdMonthAccountTotalsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $HouseholdMonthAccountTotalsTable,
+          HouseholdMonthAccountTotal,
+          $$HouseholdMonthAccountTotalsTableFilterComposer,
+          $$HouseholdMonthAccountTotalsTableOrderingComposer,
+          $$HouseholdMonthAccountTotalsTableAnnotationComposer,
+          $$HouseholdMonthAccountTotalsTableCreateCompanionBuilder,
+          $$HouseholdMonthAccountTotalsTableUpdateCompanionBuilder,
+          (
+            HouseholdMonthAccountTotal,
+            BaseReferences<
+              _$AppDatabase,
+              $HouseholdMonthAccountTotalsTable,
+              HouseholdMonthAccountTotal
+            >,
+          ),
+          HouseholdMonthAccountTotal,
+          PrefetchHooks Function()
+        > {
+  $$HouseholdMonthAccountTotalsTableTableManager(
+    _$AppDatabase db,
+    $HouseholdMonthAccountTotalsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$HouseholdMonthAccountTotalsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$HouseholdMonthAccountTotalsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$HouseholdMonthAccountTotalsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> householdId = const Value.absent(),
+                Value<String> accountId = const Value.absent(),
+                Value<String> month = const Value.absent(),
+                Value<int> totalIncomeMinor = const Value.absent(),
+                Value<int> totalExpenseMinor = const Value.absent(),
+                Value<int> transferInMinor = const Value.absent(),
+                Value<int> transferOutMinor = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => HouseholdMonthAccountTotalsCompanion(
+                id: id,
+                householdId: householdId,
+                accountId: accountId,
+                month: month,
+                totalIncomeMinor: totalIncomeMinor,
+                totalExpenseMinor: totalExpenseMinor,
+                transferInMinor: transferInMinor,
+                transferOutMinor: transferOutMinor,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String householdId,
+                required String accountId,
+                required String month,
+                required int totalIncomeMinor,
+                required int totalExpenseMinor,
+                required int transferInMinor,
+                required int transferOutMinor,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => HouseholdMonthAccountTotalsCompanion.insert(
+                id: id,
+                householdId: householdId,
+                accountId: accountId,
+                month: month,
+                totalIncomeMinor: totalIncomeMinor,
+                totalExpenseMinor: totalExpenseMinor,
+                transferInMinor: transferInMinor,
+                transferOutMinor: transferOutMinor,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$HouseholdMonthAccountTotalsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $HouseholdMonthAccountTotalsTable,
+      HouseholdMonthAccountTotal,
+      $$HouseholdMonthAccountTotalsTableFilterComposer,
+      $$HouseholdMonthAccountTotalsTableOrderingComposer,
+      $$HouseholdMonthAccountTotalsTableAnnotationComposer,
+      $$HouseholdMonthAccountTotalsTableCreateCompanionBuilder,
+      $$HouseholdMonthAccountTotalsTableUpdateCompanionBuilder,
+      (
+        HouseholdMonthAccountTotal,
+        BaseReferences<
+          _$AppDatabase,
+          $HouseholdMonthAccountTotalsTable,
+          HouseholdMonthAccountTotal
+        >,
+      ),
+      HouseholdMonthAccountTotal,
+      PrefetchHooks Function()
+    >;
+typedef $$HouseholdMonthCategoryTotalsTableCreateCompanionBuilder =
+    HouseholdMonthCategoryTotalsCompanion Function({
+      required String id,
+      required String householdId,
+      required String categoryId,
+      required String month,
+      required int amountMinor,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$HouseholdMonthCategoryTotalsTableUpdateCompanionBuilder =
+    HouseholdMonthCategoryTotalsCompanion Function({
+      Value<String> id,
+      Value<String> householdId,
+      Value<String> categoryId,
+      Value<String> month,
+      Value<int> amountMinor,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$HouseholdMonthCategoryTotalsTableFilterComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthCategoryTotalsTable> {
+  $$HouseholdMonthCategoryTotalsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$HouseholdMonthCategoryTotalsTableOrderingComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthCategoryTotalsTable> {
+  $$HouseholdMonthCategoryTotalsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$HouseholdMonthCategoryTotalsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthCategoryTotalsTable> {
+  $$HouseholdMonthCategoryTotalsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get month =>
+      $composableBuilder(column: $table.month, builder: (column) => column);
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$HouseholdMonthCategoryTotalsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $HouseholdMonthCategoryTotalsTable,
+          HouseholdMonthCategoryTotal,
+          $$HouseholdMonthCategoryTotalsTableFilterComposer,
+          $$HouseholdMonthCategoryTotalsTableOrderingComposer,
+          $$HouseholdMonthCategoryTotalsTableAnnotationComposer,
+          $$HouseholdMonthCategoryTotalsTableCreateCompanionBuilder,
+          $$HouseholdMonthCategoryTotalsTableUpdateCompanionBuilder,
+          (
+            HouseholdMonthCategoryTotal,
+            BaseReferences<
+              _$AppDatabase,
+              $HouseholdMonthCategoryTotalsTable,
+              HouseholdMonthCategoryTotal
+            >,
+          ),
+          HouseholdMonthCategoryTotal,
+          PrefetchHooks Function()
+        > {
+  $$HouseholdMonthCategoryTotalsTableTableManager(
+    _$AppDatabase db,
+    $HouseholdMonthCategoryTotalsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$HouseholdMonthCategoryTotalsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$HouseholdMonthCategoryTotalsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$HouseholdMonthCategoryTotalsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> householdId = const Value.absent(),
+                Value<String> categoryId = const Value.absent(),
+                Value<String> month = const Value.absent(),
+                Value<int> amountMinor = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => HouseholdMonthCategoryTotalsCompanion(
+                id: id,
+                householdId: householdId,
+                categoryId: categoryId,
+                month: month,
+                amountMinor: amountMinor,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String householdId,
+                required String categoryId,
+                required String month,
+                required int amountMinor,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => HouseholdMonthCategoryTotalsCompanion.insert(
+                id: id,
+                householdId: householdId,
+                categoryId: categoryId,
+                month: month,
+                amountMinor: amountMinor,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$HouseholdMonthCategoryTotalsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $HouseholdMonthCategoryTotalsTable,
+      HouseholdMonthCategoryTotal,
+      $$HouseholdMonthCategoryTotalsTableFilterComposer,
+      $$HouseholdMonthCategoryTotalsTableOrderingComposer,
+      $$HouseholdMonthCategoryTotalsTableAnnotationComposer,
+      $$HouseholdMonthCategoryTotalsTableCreateCompanionBuilder,
+      $$HouseholdMonthCategoryTotalsTableUpdateCompanionBuilder,
+      (
+        HouseholdMonthCategoryTotal,
+        BaseReferences<
+          _$AppDatabase,
+          $HouseholdMonthCategoryTotalsTable,
+          HouseholdMonthCategoryTotal
+        >,
+      ),
+      HouseholdMonthCategoryTotal,
+      PrefetchHooks Function()
+    >;
+typedef $$HouseholdMonthMemberTotalsTableCreateCompanionBuilder =
+    HouseholdMonthMemberTotalsCompanion Function({
+      required String id,
+      required String householdId,
+      required String userId,
+      required String month,
+      required int totalIncomeMinor,
+      required int totalExpenseMinor,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$HouseholdMonthMemberTotalsTableUpdateCompanionBuilder =
+    HouseholdMonthMemberTotalsCompanion Function({
+      Value<String> id,
+      Value<String> householdId,
+      Value<String> userId,
+      Value<String> month,
+      Value<int> totalIncomeMinor,
+      Value<int> totalExpenseMinor,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$HouseholdMonthMemberTotalsTableFilterComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthMemberTotalsTable> {
+  $$HouseholdMonthMemberTotalsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalIncomeMinor => $composableBuilder(
+    column: $table.totalIncomeMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalExpenseMinor => $composableBuilder(
+    column: $table.totalExpenseMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$HouseholdMonthMemberTotalsTableOrderingComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthMemberTotalsTable> {
+  $$HouseholdMonthMemberTotalsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get month => $composableBuilder(
+    column: $table.month,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalIncomeMinor => $composableBuilder(
+    column: $table.totalIncomeMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalExpenseMinor => $composableBuilder(
+    column: $table.totalExpenseMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$HouseholdMonthMemberTotalsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $HouseholdMonthMemberTotalsTable> {
+  $$HouseholdMonthMemberTotalsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get householdId => $composableBuilder(
+    column: $table.householdId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get month =>
+      $composableBuilder(column: $table.month, builder: (column) => column);
+
+  GeneratedColumn<int> get totalIncomeMinor => $composableBuilder(
+    column: $table.totalIncomeMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalExpenseMinor => $composableBuilder(
+    column: $table.totalExpenseMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$HouseholdMonthMemberTotalsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $HouseholdMonthMemberTotalsTable,
+          HouseholdMonthMemberTotal,
+          $$HouseholdMonthMemberTotalsTableFilterComposer,
+          $$HouseholdMonthMemberTotalsTableOrderingComposer,
+          $$HouseholdMonthMemberTotalsTableAnnotationComposer,
+          $$HouseholdMonthMemberTotalsTableCreateCompanionBuilder,
+          $$HouseholdMonthMemberTotalsTableUpdateCompanionBuilder,
+          (
+            HouseholdMonthMemberTotal,
+            BaseReferences<
+              _$AppDatabase,
+              $HouseholdMonthMemberTotalsTable,
+              HouseholdMonthMemberTotal
+            >,
+          ),
+          HouseholdMonthMemberTotal,
+          PrefetchHooks Function()
+        > {
+  $$HouseholdMonthMemberTotalsTableTableManager(
+    _$AppDatabase db,
+    $HouseholdMonthMemberTotalsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$HouseholdMonthMemberTotalsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$HouseholdMonthMemberTotalsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$HouseholdMonthMemberTotalsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> householdId = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> month = const Value.absent(),
+                Value<int> totalIncomeMinor = const Value.absent(),
+                Value<int> totalExpenseMinor = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => HouseholdMonthMemberTotalsCompanion(
+                id: id,
+                householdId: householdId,
+                userId: userId,
+                month: month,
+                totalIncomeMinor: totalIncomeMinor,
+                totalExpenseMinor: totalExpenseMinor,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String householdId,
+                required String userId,
+                required String month,
+                required int totalIncomeMinor,
+                required int totalExpenseMinor,
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => HouseholdMonthMemberTotalsCompanion.insert(
+                id: id,
+                householdId: householdId,
+                userId: userId,
+                month: month,
+                totalIncomeMinor: totalIncomeMinor,
+                totalExpenseMinor: totalExpenseMinor,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$HouseholdMonthMemberTotalsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $HouseholdMonthMemberTotalsTable,
+      HouseholdMonthMemberTotal,
+      $$HouseholdMonthMemberTotalsTableFilterComposer,
+      $$HouseholdMonthMemberTotalsTableOrderingComposer,
+      $$HouseholdMonthMemberTotalsTableAnnotationComposer,
+      $$HouseholdMonthMemberTotalsTableCreateCompanionBuilder,
+      $$HouseholdMonthMemberTotalsTableUpdateCompanionBuilder,
+      (
+        HouseholdMonthMemberTotal,
+        BaseReferences<
+          _$AppDatabase,
+          $HouseholdMonthMemberTotalsTable,
+          HouseholdMonthMemberTotal
+        >,
+      ),
+      HouseholdMonthMemberTotal,
+      PrefetchHooks Function()
+    >;
 typedef $$SyncQueueItemsTableCreateCompanionBuilder =
     SyncQueueItemsCompanion Function({
       required String id,
@@ -7107,6 +9784,24 @@ class $AppDatabaseManager {
       $$MonthlyAccountBalancesTableTableManager(
         _db,
         _db.monthlyAccountBalances,
+      );
+  $$HouseholdMonthAccountTotalsTableTableManager
+  get householdMonthAccountTotals =>
+      $$HouseholdMonthAccountTotalsTableTableManager(
+        _db,
+        _db.householdMonthAccountTotals,
+      );
+  $$HouseholdMonthCategoryTotalsTableTableManager
+  get householdMonthCategoryTotals =>
+      $$HouseholdMonthCategoryTotalsTableTableManager(
+        _db,
+        _db.householdMonthCategoryTotals,
+      );
+  $$HouseholdMonthMemberTotalsTableTableManager
+  get householdMonthMemberTotals =>
+      $$HouseholdMonthMemberTotalsTableTableManager(
+        _db,
+        _db.householdMonthMemberTotals,
       );
   $$SyncQueueItemsTableTableManager get syncQueueItems =>
       $$SyncQueueItemsTableTableManager(_db, _db.syncQueueItems);

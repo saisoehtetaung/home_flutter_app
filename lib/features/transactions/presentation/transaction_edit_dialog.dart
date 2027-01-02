@@ -17,6 +17,7 @@ Future<bool?> showEditTransactionDialog({
   required List<Account> accounts,
   required List<Category> categories,
   required bool isMonthClosed,
+  bool canEdit = true,
 }) {
   return showDialog<bool>(
     context: context,
@@ -25,6 +26,7 @@ Future<bool?> showEditTransactionDialog({
       accounts: accounts,
       categories: categories,
       isMonthClosed: isMonthClosed,
+      canEdit: canEdit,
     ),
   );
 }
@@ -35,19 +37,24 @@ class _EditTransactionDialog extends ConsumerStatefulWidget {
     required this.accounts,
     required this.categories,
     required this.isMonthClosed,
+    required this.canEdit,
   });
 
   final FinanceTransaction transaction;
   final List<Account> accounts;
   final List<Category> categories;
   final bool isMonthClosed;
+  final bool canEdit;
+
+  bool get _readOnly => isMonthClosed || !canEdit;
 
   @override
   ConsumerState<_EditTransactionDialog> createState() =>
       _EditTransactionDialogState();
 }
 
-class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> {
+class _EditTransactionDialogState
+    extends ConsumerState<_EditTransactionDialog> {
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
   late FinanceTransactionType _type;
@@ -63,7 +70,9 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
     _amountController = TextEditingController(
       text: widget.transaction.amountMinor.toString(),
     );
-    _noteController = TextEditingController(text: widget.transaction.note ?? '');
+    _noteController = TextEditingController(
+      text: widget.transaction.note ?? '',
+    );
     _type = FinanceTransactionType.values.byName(widget.transaction.type);
     _occurredOn = widget.transaction.occurredOn;
     _accountId = widget.transaction.accountId;
@@ -92,7 +101,7 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
         .toList();
 
     return AlertDialog(
-      title: Text(widget.isMonthClosed ? 'View Transaction' : 'Edit Transaction'),
+      title: Text(widget._readOnly ? 'View Transaction' : 'Edit Transaction'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -104,11 +113,16 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
                   'This month is closed. Transactions cannot be edited.',
                   style: TextStyle(color: Colors.orange),
                 ),
+              )
+            else if (!widget.canEdit)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text('You can only edit transactions you added.'),
               ),
             DatePickerField(
               label: 'Transaction date',
               selectedDate: _occurredOn,
-              enabled: !widget.isMonthClosed,
+              enabled: !widget._readOnly,
               onDateChanged: (date) => setState(() => _occurredOn = date),
             ),
             const SizedBox(height: 8),
@@ -119,7 +133,7 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
                 for (final type in FinanceTransactionType.values)
                   DropdownMenuItem(value: type, child: Text(type.name)),
               ],
-              onChanged: widget.isMonthClosed
+              onChanged: widget._readOnly
                   ? null
                   : (value) {
                       if (value != null) {
@@ -133,7 +147,7 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
             const SizedBox(height: 8),
             TextField(
               controller: _amountController,
-              enabled: !widget.isMonthClosed,
+              enabled: !widget._readOnly,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'Amount (MMK)'),
             ),
@@ -143,14 +157,14 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
                 label: 'From account',
                 value: _fromAccountId,
                 accounts: widget.accounts,
-                enabled: !widget.isMonthClosed,
+                enabled: !widget._readOnly,
                 onChanged: (value) => setState(() => _fromAccountId = value),
               ),
               _AccountDropdown(
                 label: 'To account',
                 value: _toAccountId,
                 accounts: widget.accounts,
-                enabled: !widget.isMonthClosed,
+                enabled: !widget._readOnly,
                 onChanged: (value) => setState(() => _toAccountId = value),
               ),
             ] else ...[
@@ -158,13 +172,14 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
                 label: 'Account',
                 value: _accountId,
                 accounts: widget.accounts,
-                enabled: !widget.isMonthClosed,
+                enabled: !widget._readOnly,
                 onChanged: (value) => setState(() => _accountId = value),
               ),
               DropdownButtonFormField<String>(
-                initialValue: matchingCategories.any(
-                  (category) => category.id == _categoryId,
-                )
+                initialValue:
+                    matchingCategories.any(
+                      (category) => category.id == _categoryId,
+                    )
                     ? _categoryId
                     : null,
                 decoration: const InputDecoration(labelText: 'Category'),
@@ -175,14 +190,14 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
                       child: Text(category.name),
                     ),
                 ],
-                onChanged: widget.isMonthClosed
+                onChanged: widget._readOnly
                     ? null
                     : (value) => setState(() => _categoryId = value),
               ),
             ],
             TextField(
               controller: _noteController,
-              enabled: !widget.isMonthClosed,
+              enabled: !widget._readOnly,
               decoration: const InputDecoration(labelText: 'Note'),
             ),
           ],
@@ -191,15 +206,38 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(widget.isMonthClosed ? 'Close' : 'Cancel'),
+          child: Text(widget._readOnly ? 'Close' : 'Cancel'),
         ),
-        if (!widget.isMonthClosed)
-          FilledButton(
-            onPressed: _save,
-            child: const Text('Save'),
-          ),
+        if (!widget._readOnly)
+          TextButton(onPressed: _delete, child: const Text('Delete')),
+        if (!widget._readOnly)
+          FilledButton(onPressed: _save, child: const Text('Save')),
       ],
     );
+  }
+
+  Future<void> _delete() async {
+    try {
+      final householdId = await ref.read(activeHouseholdIdProvider.future);
+      await ref
+          .read(financeRepositoryProvider)
+          .deleteTransaction(
+            transactionId: widget.transaction.id,
+            householdId: householdId,
+            userId: ref.read(requiredUserIdProvider),
+          );
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingErrorMessage(error))));
+    }
   }
 
   Future<void> _save() async {
@@ -243,9 +281,9 @@ class _EditTransactionDialogState extends ConsumerState<_EditTransactionDialog> 
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userFacingErrorMessage(error))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingErrorMessage(error))));
     }
   }
 }
@@ -268,7 +306,9 @@ class _AccountDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DropdownButtonFormField<String>(
-      initialValue: accounts.any((account) => account.id == value) ? value : null,
+      initialValue: accounts.any((account) => account.id == value)
+          ? value
+          : null,
       decoration: InputDecoration(labelText: label),
       items: [
         for (final account in accounts)

@@ -2,9 +2,7 @@
 abstract final class AppValidators {
   AppValidators._();
 
-  static final RegExp _emailPattern = RegExp(
-    r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-  );
+  static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
   /// Returns an error message when [email] is invalid, otherwise null.
   static String? email(String? email) {

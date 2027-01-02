@@ -52,6 +52,27 @@ String userFacingErrorMessage(Object error) {
   if (text.contains('month is closed') || text.contains('closed month')) {
     return 'That month is closed and cannot be edited.';
   }
+  if (text.contains('only the household owner')) {
+    return 'Only the household owner can do that.';
+  }
+  if (text.contains('only change transactions you added')) {
+    return 'You can only change transactions you added.';
+  }
+  if (text.contains('membership could not be restored')) {
+    return 'Could not restore your household membership. Check the connection and try again.';
+  }
+  if (text.contains('already owns a household')) {
+    return 'This account already owns a household.';
+  }
+  if (text.contains('already a member of this household')) {
+    return 'This email is already a member of this household.';
+  }
+  if (text.contains('password of at least 8 characters is required')) {
+    return 'A password of at least 8 characters is required for this email.';
+  }
+  if (text.contains('owner is already in this household')) {
+    return 'The household owner is already in this household.';
+  }
 
   return 'Something went wrong. Please try again.';
 }

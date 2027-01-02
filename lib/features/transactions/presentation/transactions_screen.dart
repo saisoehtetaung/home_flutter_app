@@ -7,6 +7,7 @@ import '../../../core/widgets/app_scaffold.dart';
 import '../../../data/local/app_database.dart';
 import '../../../domain/finance_calculator.dart';
 import '../../../domain/money_formatter.dart';
+import '../../auth/providers/auth_providers.dart';
 import '../../session/providers/session_providers.dart';
 import '../providers/transactions_providers.dart';
 import 'transaction_edit_dialog.dart';
@@ -24,6 +25,16 @@ class TransactionsScreen extends ConsumerWidget {
     final viewMonth = ref.watch(transactionsViewMonthProvider);
     final filter = ref.watch(transactionListFilterProvider);
     final isClosedValue = ref.watch(isViewMonthClosedProvider);
+    final isOwner = ref
+        .watch(isHouseholdOwnerProvider)
+        .maybeWhen(data: (value) => value, orElse: () => false);
+    final members = ref
+        .watch(activeHouseholdMembersProvider)
+        .maybeWhen(
+          data: (value) => value,
+          orElse: () => const <HouseholdMember>[],
+        );
+    final userId = ref.watch(currentUserIdProvider);
 
     return FinanceAppScaffold(
       title: 'Transactions',
@@ -63,7 +74,10 @@ class TransactionsScreen extends ConsumerWidget {
                 Expanded(
                   child: transactionsValue.when(
                     data: (transactions) {
-                      final filtered = _filterTransactions(transactions, filter);
+                      final filtered = _filterTransactions(
+                        transactions,
+                        filter,
+                      );
                       final totalIncome = filtered
                           .where(
                             (item) =>
@@ -127,14 +141,23 @@ class TransactionsScreen extends ConsumerWidget {
                                   const SizedBox(height: 8),
                               itemBuilder: (context, index) {
                                 final transaction = filtered[index];
+                                final canEdit =
+                                    isOwner || transaction.createdBy == userId;
                                 return _TransactionTile(
                                   transaction: transaction,
                                   accounts: accounts,
                                   categories: categories,
+                                  createdByLabel: isOwner
+                                      ? _memberLabel(
+                                          members,
+                                          transaction.createdBy,
+                                        )
+                                      : null,
                                   isMonthClosed: isClosedValue.maybeWhen(
                                     data: (value) => value,
                                     orElse: () => false,
                                   ),
+                                  canEdit: canEdit,
                                   onTap: () => showEditTransactionDialog(
                                     context: context,
                                     ref: ref,
@@ -145,6 +168,7 @@ class TransactionsScreen extends ConsumerWidget {
                                       data: (value) => value,
                                       orElse: () => false,
                                     ),
+                                    canEdit: canEdit,
                                   ),
                                 );
                               },
@@ -155,16 +179,19 @@ class TransactionsScreen extends ConsumerWidget {
                     },
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
-                    error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+                    error: (error, stackTrace) =>
+                        Center(child: Text(userFacingErrorMessage(error))),
                   ),
                 ),
               ],
             ),
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+            error: (error, stackTrace) =>
+                Center(child: Text(userFacingErrorMessage(error))),
           ),
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+          error: (error, stackTrace) =>
+              Center(child: Text(userFacingErrorMessage(error))),
         ),
       ),
     );
@@ -176,15 +203,18 @@ class TransactionsScreen extends ConsumerWidget {
   ) {
     return switch (filter) {
       TransactionListFilter.all => transactions,
-      TransactionListFilter.income => transactions
-          .where((item) => item.type == FinanceTransactionType.income.name)
-          .toList(),
-      TransactionListFilter.expense => transactions
-          .where((item) => item.type == FinanceTransactionType.expense.name)
-          .toList(),
-      TransactionListFilter.transfer => transactions
-          .where((item) => item.type == FinanceTransactionType.transfer.name)
-          .toList(),
+      TransactionListFilter.income =>
+        transactions
+            .where((item) => item.type == FinanceTransactionType.income.name)
+            .toList(),
+      TransactionListFilter.expense =>
+        transactions
+            .where((item) => item.type == FinanceTransactionType.expense.name)
+            .toList(),
+      TransactionListFilter.transfer =>
+        transactions
+            .where((item) => item.type == FinanceTransactionType.transfer.name)
+            .toList(),
     };
   }
 }
@@ -293,20 +323,29 @@ class _SummaryChip extends StatelessWidget {
   }
 }
 
+String _memberLabel(List<HouseholdMember> members, String userId) {
+  final member = members.where((row) => row.userId == userId).firstOrNull;
+  return member?.displayName ?? member?.email ?? userId;
+}
+
 class _TransactionTile extends StatelessWidget {
   const _TransactionTile({
     required this.transaction,
     required this.accounts,
     required this.categories,
     required this.isMonthClosed,
+    required this.canEdit,
     required this.onTap,
+    this.createdByLabel,
   });
 
   final FinanceTransaction transaction;
   final List<Account> accounts;
   final List<Category> categories;
   final bool isMonthClosed;
+  final bool canEdit;
   final VoidCallback onTap;
+  final String? createdByLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -354,6 +393,8 @@ class _TransactionTile extends StatelessWidget {
                     Text(formatTransactionDate(transaction.occurredOn)),
                     if (categoryName != null) Text(categoryName),
                     if (accountLabel != null) Text(accountLabel),
+                    if (createdByLabel != null)
+                      Text('Added by $createdByLabel'),
                     if ((transaction.note ?? '').isNotEmpty)
                       Text(
                         transaction.note!,
@@ -373,7 +414,7 @@ class _TransactionTile extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    isMonthClosed ? 'View' : 'Edit',
+                    isMonthClosed || !canEdit ? 'View' : 'Edit',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -385,7 +426,10 @@ class _TransactionTile extends StatelessWidget {
     );
   }
 
-  String? _accountLabel(List<Account> accounts, FinanceTransaction transaction) {
+  String? _accountLabel(
+    List<Account> accounts,
+    FinanceTransaction transaction,
+  ) {
     if (transaction.type == FinanceTransactionType.transfer.name) {
       final from = accounts
           .where((account) => account.id == transaction.fromAccountId)

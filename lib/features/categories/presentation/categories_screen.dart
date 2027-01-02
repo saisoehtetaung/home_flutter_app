@@ -74,7 +74,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   ],
                 ),
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+                error: (error, stackTrace) =>
+                    Center(child: Text(userFacingErrorMessage(error))),
               ),
             ),
           ],
@@ -113,9 +114,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userFacingErrorMessage(error))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingErrorMessage(error))));
     }
   }
 }

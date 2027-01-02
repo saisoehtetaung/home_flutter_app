@@ -1,0 +1,4 @@
+# Minimal Supabase config for Edge Functions used by the Home app.
+
+[functions.household-member-admin]
+verify_jwt = true

@@ -65,3 +65,33 @@ final activeMonthlyBalancesProvider =
           .watch(appDatabaseProvider)
           .watchMonthlyBalances(householdId: householdId, month: month);
     });
+
+/// Watches live household account totals for the dashboard month.
+final activeMonthAccountTotalsProvider =
+    StreamProvider<List<HouseholdMonthAccountTotal>>((ref) async* {
+      final householdId = await ref.watch(activeHouseholdIdProvider.future);
+      final month = ref.watch(dashboardViewMonthProvider);
+      yield* ref
+          .watch(appDatabaseProvider)
+          .watchMonthAccountTotals(householdId: householdId, month: month);
+    });
+
+/// Watches live household category totals for the dashboard month.
+final activeMonthCategoryTotalsProvider =
+    StreamProvider<List<HouseholdMonthCategoryTotal>>((ref) async* {
+      final householdId = await ref.watch(activeHouseholdIdProvider.future);
+      final month = ref.watch(dashboardViewMonthProvider);
+      yield* ref
+          .watch(appDatabaseProvider)
+          .watchMonthCategoryTotals(householdId: householdId, month: month);
+    });
+
+/// Watches live per-member totals for the owner dashboard month.
+final activeMonthMemberTotalsProvider =
+    StreamProvider<List<HouseholdMonthMemberTotal>>((ref) async* {
+      final householdId = await ref.watch(activeHouseholdIdProvider.future);
+      final month = ref.watch(dashboardViewMonthProvider);
+      yield* ref
+          .watch(appDatabaseProvider)
+          .watchMonthMemberTotals(householdId: householdId, month: month);
+    });

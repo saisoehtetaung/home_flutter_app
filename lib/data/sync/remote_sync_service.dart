@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../repositories/finance_repository.dart';
 import '../local/app_database.dart';
 import '../local/database_provider.dart';
+import '../local/local_session_store.dart';
 import '../remote/supabase_client.dart';
 import 'remote_row_mapper.dart';
 import 'sync_service.dart';
@@ -31,9 +32,20 @@ class RemoteSyncService {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   String? _activeHouseholdId;
   String? _bootstrappedUserId;
+  bool _lastRemotePullSucceeded = false;
 
   /// Returns true when realtime listeners are active.
   bool get isListening => _subscriptions.isNotEmpty;
+
+  /// Household currently used for realtime listeners, if any.
+  String? get listeningHouseholdId => _activeHouseholdId;
+
+  /// True when the latest bootstrap pull from Supabase completed.
+  ///
+  /// A successful pull with no membership means the account is new. A failed
+  /// pull must not be treated as "no household", or reinstall creates a blank
+  /// workspace while the original data is still in the cloud.
+  bool get lastRemotePullSucceeded => _lastRemotePullSucceeded;
 
   /// Ensures remote data is loaded and realtime listeners are running.
   ///
@@ -59,8 +71,10 @@ class RemoteSyncService {
     var remoteReachable = true;
     try {
       await pullRemoteData(userId).timeout(const Duration(seconds: 20));
+      _lastRemotePullSucceeded = true;
     } on Object catch (error, stackTrace) {
       remoteReachable = false;
+      _lastRemotePullSucceeded = false;
       assert(() {
         debugPrint(
           'Remote bootstrap pull failed; continuing offline: '
@@ -138,18 +152,28 @@ class RemoteSyncService {
       filters: {'user_id': userId},
     );
     final householdIds = memberRows
+        .where((row) => row['deleted_at'] == null)
         .map((row) => row['household_id'] as String)
-        .toSet()
-        .toList();
+        .toSet();
+    final ownedHouseholds = await _remote.fetchRows(
+      tableName: 'households',
+      filters: {'owner_id': userId},
+    );
+    for (final row in ownedHouseholds) {
+      if (row['deleted_at'] == null) {
+        householdIds.add(row['id'] as String);
+      }
+    }
+    final householdIdList = householdIds.toList();
 
-    if (householdIds.isEmpty) {
+    if (householdIdList.isEmpty) {
       return;
     }
 
     final households = await _remote.fetchRowsIn(
       tableName: 'households',
       column: 'id',
-      values: householdIds,
+      values: householdIdList,
     );
     for (final row in households) {
       await RemoteRowMapper.applyHousehold(_database, row);
@@ -158,14 +182,22 @@ class RemoteSyncService {
     final members = await _remote.fetchRowsIn(
       tableName: 'household_members',
       column: 'household_id',
-      values: householdIds,
+      values: householdIdList,
     );
     for (final row in members) {
       await RemoteRowMapper.applyHouseholdMember(_database, row);
     }
 
-    for (final householdId in householdIds) {
-      await _pullHouseholdTables(householdId);
+    for (final householdId in householdIdList) {
+      final isOwner = await _database.isHouseholdOwner(
+        householdId: householdId,
+        userId: userId,
+      );
+      await _pullHouseholdTables(
+        householdId: householdId,
+        userId: userId,
+        isOwner: isOwner,
+      );
     }
   }
 
@@ -228,6 +260,30 @@ class RemoteSyncService {
           )
           .listen(_applyMonthlyBalanceRows),
     );
+    _subscriptions.add(
+      _remote
+          .streamHouseholdTable(
+            tableName: 'household_month_account_totals',
+            householdId: householdId,
+          )
+          .listen(_applyMonthAccountTotalRows),
+    );
+    _subscriptions.add(
+      _remote
+          .streamHouseholdTable(
+            tableName: 'household_month_category_totals',
+            householdId: householdId,
+          )
+          .listen(_applyMonthCategoryTotalRows),
+    );
+    _subscriptions.add(
+      _remote
+          .streamHouseholdTable(
+            tableName: 'household_month_member_totals',
+            householdId: householdId,
+          )
+          .listen(_applyMonthMemberTotalRows),
+    );
   }
 
   /// Stops active realtime listeners.
@@ -237,6 +293,7 @@ class RemoteSyncService {
     _connectivitySubscription = null;
     _bootstrappedUserId = null;
     _activeHouseholdId = null;
+    _lastRemotePullSucceeded = false;
   }
 
   Future<void> stopRealtime() async {
@@ -247,7 +304,11 @@ class RemoteSyncService {
     _activeHouseholdId = null;
   }
 
-  Future<void> _pullHouseholdTables(String householdId) async {
+  Future<void> _pullHouseholdTables({
+    required String householdId,
+    required String userId,
+    required bool isOwner,
+  }) async {
     final accounts = await _remote.fetchRows(
       tableName: 'accounts',
       filters: {'household_id': householdId},
@@ -266,10 +327,56 @@ class RemoteSyncService {
 
     final transactions = await _remote.fetchRows(
       tableName: 'transactions',
-      filters: {'household_id': householdId},
+      filters: {
+        'household_id': householdId,
+        if (!isOwner) 'created_by': userId,
+      },
     );
+    if (!isOwner) {
+      await _database.deleteTransactionsNotCreatedBy(
+        householdId: householdId,
+        userId: userId,
+      );
+    }
     for (final row in transactions) {
       await RemoteRowMapper.applyTransaction(_database, row);
+    }
+
+    final accountTotals = await _remote.fetchRows(
+      tableName: 'household_month_account_totals',
+      filters: {'household_id': householdId},
+    );
+    for (final row in accountTotals) {
+      await RemoteRowMapper.applyMonthAccountTotal(_database, row);
+    }
+
+    final categoryTotals = await _remote.fetchRows(
+      tableName: 'household_month_category_totals',
+      filters: {'household_id': householdId},
+    );
+    for (final row in categoryTotals) {
+      await RemoteRowMapper.applyMonthCategoryTotal(_database, row);
+    }
+
+    if (isOwner) {
+      final memberTotals = await _remote.fetchRows(
+        tableName: 'household_month_member_totals',
+        filters: {'household_id': householdId},
+      );
+      for (final row in memberTotals) {
+        await RemoteRowMapper.applyMonthMemberTotal(_database, row);
+      }
+      final months = {
+        for (final row in transactions) row['month'] as String,
+        for (final row in accountTotals) row['month'] as String,
+      };
+      final repository = FinanceRepository(_database, _syncService);
+      for (final month in months) {
+        await repository.recomputeMonthAggregatesFromLocalTransactions(
+          householdId: householdId,
+          month: month,
+        );
+      }
     }
 
     final closures = await _remote.fetchRows(
@@ -289,8 +396,52 @@ class RemoteSyncService {
     }
   }
 
+  /// Restarts realtime listeners for [householdId] after the user switches.
+  Future<void> switchHousehold({
+    required String userId,
+    required String householdId,
+  }) async {
+    _bootstrappedUserId = userId;
+    if (_activeHouseholdId == householdId && isListening) {
+      return;
+    }
+    if (!_remote.isAvailable || !await _hasNetwork()) {
+      _activeHouseholdId = householdId;
+      return;
+    }
+    try {
+      final isOwner = await _database.isHouseholdOwner(
+        householdId: householdId,
+        userId: userId,
+      );
+      await _pullHouseholdTables(
+        householdId: householdId,
+        userId: userId,
+        isOwner: isOwner,
+      );
+      await startRealtime(householdId);
+    } on Object catch (error, stackTrace) {
+      assert(() {
+        debugPrint(
+          'Household switch sync failed; local UI continues: '
+          '${error.runtimeType}\n$stackTrace',
+        );
+        return true;
+      }());
+      _activeHouseholdId = householdId;
+    }
+  }
+
   Future<String?> _resolveActiveHouseholdId(String userId) async {
     final households = await _database.getHouseholdsForUser(userId);
+    final preferred = await LocalSessionStore.readActiveHouseholdId(userId);
+    if (preferred != null && households.any((row) => row.id == preferred)) {
+      return preferred;
+    }
+    final owned = households.where((row) => row.ownerId == userId);
+    if (owned.isNotEmpty) {
+      return owned.first.id;
+    }
     return households.firstOrNull?.id;
   }
 
@@ -313,9 +464,7 @@ class RemoteSyncService {
         await _syncService.processPendingQueue();
       } on Object catch (error, stackTrace) {
         assert(() {
-          debugPrint(
-            'Sync retry failed: ${error.runtimeType}\n$stackTrace',
-          );
+          debugPrint('Sync retry failed: ${error.runtimeType}\n$stackTrace');
           return true;
         }());
       }
@@ -349,24 +498,56 @@ class RemoteSyncService {
   }
 
   Future<void> _applyTransactionRows(List<Map<String, dynamic>> rows) async {
+    final userId = _bootstrappedUserId;
+    final householdId = _activeHouseholdId;
+    var isOwner = true;
+    if (userId != null && householdId != null) {
+      isOwner = await _database.isHouseholdOwner(
+        householdId: householdId,
+        userId: userId,
+      );
+    }
     for (final row in rows) {
+      if (!isOwner && row['created_by'] != userId) {
+        continue;
+      }
       await RemoteRowMapper.applyTransaction(_database, row);
     }
   }
 
-  Future<void> _applyMonthlyClosureRows(
-    List<Map<String, dynamic>> rows,
-  ) async {
+  Future<void> _applyMonthlyClosureRows(List<Map<String, dynamic>> rows) async {
     for (final row in rows) {
       await RemoteRowMapper.applyMonthlyClosure(_database, row);
     }
   }
 
-  Future<void> _applyMonthlyBalanceRows(
+  Future<void> _applyMonthlyBalanceRows(List<Map<String, dynamic>> rows) async {
+    for (final row in rows) {
+      await RemoteRowMapper.applyMonthlyBalance(_database, row);
+    }
+  }
+
+  Future<void> _applyMonthAccountTotalRows(
     List<Map<String, dynamic>> rows,
   ) async {
     for (final row in rows) {
-      await RemoteRowMapper.applyMonthlyBalance(_database, row);
+      await RemoteRowMapper.applyMonthAccountTotal(_database, row);
+    }
+  }
+
+  Future<void> _applyMonthCategoryTotalRows(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    for (final row in rows) {
+      await RemoteRowMapper.applyMonthCategoryTotal(_database, row);
+    }
+  }
+
+  Future<void> _applyMonthMemberTotalRows(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    for (final row in rows) {
+      await RemoteRowMapper.applyMonthMemberTotal(_database, row);
     }
   }
 }

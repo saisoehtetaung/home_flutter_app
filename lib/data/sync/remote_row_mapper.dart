@@ -34,6 +34,8 @@ class RemoteRowMapper {
         householdId: Value(row['household_id'] as String),
         userId: Value(row['user_id'] as String),
         role: Value(row['role'] as String),
+        displayName: Value(row['display_name'] as String?),
+        email: Value(row['email'] as String?),
         invitedBy: Value(row['invited_by'] as String?),
         joinedAt: Value(_parseDateTime(row['joined_at'])),
         createdAt: Value(_parseDateTime(row['created_at'])),
@@ -139,12 +141,95 @@ class RemoteRowMapper {
         householdId: Value(row['household_id'] as String),
         accountId: Value(row['account_id'] as String),
         month: Value(row['month'] as String),
-        openingBalanceMinor: Value((row['opening_balance_minor'] as num).toInt()),
+        openingBalanceMinor: Value(
+          (row['opening_balance_minor'] as num).toInt(),
+        ),
         totalIncomeMinor: Value((row['total_income_minor'] as num).toInt()),
         totalExpenseMinor: Value((row['total_expense_minor'] as num).toInt()),
         transferInMinor: Value((row['transfer_in_minor'] as num).toInt()),
         transferOutMinor: Value((row['transfer_out_minor'] as num).toInt()),
-        closingBalanceMinor: Value((row['closing_balance_minor'] as num).toInt()),
+        closingBalanceMinor: Value(
+          (row['closing_balance_minor'] as num).toInt(),
+        ),
+        createdAt: Value(_parseDateTime(row['created_at'])),
+        updatedAt: Value(_parseDateTime(row['updated_at'])),
+      ),
+    );
+  }
+
+  /// Applies a remote household month account total row.
+  static Future<void> applyMonthAccountTotal(
+    AppDatabase database,
+    Map<String, dynamic> row,
+  ) async {
+    final householdId = row['household_id'] as String;
+    final accountId = row['account_id'] as String;
+    final month = row['month'] as String;
+    final existing = (await database.getMonthAccountTotals(
+      householdId: householdId,
+      month: month,
+    )).where((item) => item.accountId == accountId).firstOrNull;
+    await database.upsertMonthAccountTotal(
+      HouseholdMonthAccountTotalsCompanion(
+        id: Value(existing?.id ?? row['id'] as String),
+        householdId: Value(householdId),
+        accountId: Value(accountId),
+        month: Value(month),
+        totalIncomeMinor: Value((row['total_income_minor'] as num).toInt()),
+        totalExpenseMinor: Value((row['total_expense_minor'] as num).toInt()),
+        transferInMinor: Value((row['transfer_in_minor'] as num).toInt()),
+        transferOutMinor: Value((row['transfer_out_minor'] as num).toInt()),
+        createdAt: Value(_parseDateTime(row['created_at'])),
+        updatedAt: Value(_parseDateTime(row['updated_at'])),
+      ),
+    );
+  }
+
+  /// Applies a remote household month category total row.
+  static Future<void> applyMonthCategoryTotal(
+    AppDatabase database,
+    Map<String, dynamic> row,
+  ) async {
+    final householdId = row['household_id'] as String;
+    final categoryId = row['category_id'] as String;
+    final month = row['month'] as String;
+    final existing = (await database.getMonthCategoryTotals(
+      householdId: householdId,
+      month: month,
+    )).where((item) => item.categoryId == categoryId).firstOrNull;
+    await database.upsertMonthCategoryTotal(
+      HouseholdMonthCategoryTotalsCompanion(
+        id: Value(existing?.id ?? row['id'] as String),
+        householdId: Value(householdId),
+        categoryId: Value(categoryId),
+        month: Value(month),
+        amountMinor: Value((row['amount_minor'] as num).toInt()),
+        createdAt: Value(_parseDateTime(row['created_at'])),
+        updatedAt: Value(_parseDateTime(row['updated_at'])),
+      ),
+    );
+  }
+
+  /// Applies a remote household month member total row.
+  static Future<void> applyMonthMemberTotal(
+    AppDatabase database,
+    Map<String, dynamic> row,
+  ) async {
+    final householdId = row['household_id'] as String;
+    final userId = row['user_id'] as String;
+    final month = row['month'] as String;
+    final existing = (await database.getMonthMemberTotals(
+      householdId: householdId,
+      month: month,
+    )).where((item) => item.userId == userId).firstOrNull;
+    await database.upsertMonthMemberTotal(
+      HouseholdMonthMemberTotalsCompanion(
+        id: Value(existing?.id ?? row['id'] as String),
+        householdId: Value(householdId),
+        userId: Value(userId),
+        month: Value(month),
+        totalIncomeMinor: Value((row['total_income_minor'] as num).toInt()),
+        totalExpenseMinor: Value((row['total_expense_minor'] as num).toInt()),
         createdAt: Value(_parseDateTime(row['created_at'])),
         updatedAt: Value(_parseDateTime(row['updated_at'])),
       ),

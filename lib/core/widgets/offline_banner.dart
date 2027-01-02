@@ -5,8 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/remote/supabase_client.dart';
 
 /// Watches device connectivity for offline UI.
-final connectivityResultsProvider =
-    StreamProvider<List<ConnectivityResult>>((ref) async* {
+final connectivityResultsProvider = StreamProvider<List<ConnectivityResult>>((
+  ref,
+) async* {
   final connectivity = Connectivity();
   yield await connectivity.checkConnectivity();
   yield* connectivity.onConnectivityChanged;
@@ -48,7 +49,11 @@ class OfflineBanner extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              Icon(Icons.cloud_off, size: 18, color: scheme.onSecondaryContainer),
+              Icon(
+                Icons.cloud_off,
+                size: 18,
+                color: scheme.onSecondaryContainer,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

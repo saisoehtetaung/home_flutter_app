@@ -45,10 +45,16 @@ Do **not** commit your real Supabase credentials. They stay in a local file that
 
 ### 3. Run the database migration
 
-In the Supabase SQL editor, run the migration file:
+In the Supabase SQL editor, run every file in `supabase/migrations/` in filename order, including:
 
 ```
-supabase/migrations/202607050001_initial_finance_schema.sql
+supabase/migrations/202701010001_household_owner_member_access.sql
+```
+
+Deploy the member-admin Edge Function:
+
+```bash
+supabase functions deploy household-member-admin
 ```
 
 Also enable **Email** provider under **Authentication** → **Providers**.
@@ -101,3 +107,4 @@ Without `config/supabase.env.json`, the app starts in local-only mode and Supaba
 - Release builds require Supabase config; local-only mode is debug/profile only.
 - Do not commit build artifacts such as `*.apk` or `*.aab`.
 - Apply all files under `supabase/migrations/`, including RLS hardening migrations.
+- Deploy `supabase/functions/household-member-admin` so household owners can create member logins. Never put the service role key in the Flutter app.

@@ -4,6 +4,7 @@ import '../../../core/utils/month_navigation.dart';
 import '../../../data/local/app_database.dart';
 import '../../../data/local/database_provider.dart';
 import '../../../domain/finance_calculator.dart';
+import '../../auth/providers/auth_providers.dart';
 import '../../session/providers/session_providers.dart';
 
 /// Selected month for browsing transactions in the transactions screen.
@@ -45,17 +46,22 @@ final viewMonthTransactionsProvider = StreamProvider<List<FinanceTransaction>>((
 ) async* {
   final householdId = await ref.watch(activeHouseholdIdProvider.future);
   final month = ref.watch(transactionsViewMonthProvider);
+  final isOwner = await ref.watch(isHouseholdOwnerProvider.future);
+  final userId = ref.watch(requiredUserIdProvider);
   yield* ref
       .watch(appDatabaseProvider)
-      .watchTransactions(householdId: householdId, month: month);
+      .watchTransactions(
+        householdId: householdId,
+        month: month,
+        createdBy: isOwner ? null : userId,
+      );
 });
 
 /// Returns whether the selected transactions view month is closed.
 final isViewMonthClosedProvider = FutureProvider<bool>((ref) async {
   final householdId = await ref.watch(activeHouseholdIdProvider.future);
   final month = ref.watch(transactionsViewMonthProvider);
-  return ref.watch(appDatabaseProvider).isMonthClosed(
-    householdId: householdId,
-    month: month,
-  );
+  return ref
+      .watch(appDatabaseProvider)
+      .isMonthClosed(householdId: householdId, month: month);
 });

@@ -19,100 +19,113 @@ class MonthCloseScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final throughMonth = ref.watch(monthCloseThroughMonthProvider);
     final previewValue = ref.watch(monthCloseRangePreviewProvider);
+    final isOwnerValue = ref.watch(isHouseholdOwnerProvider);
 
     return FinanceAppScaffold(
       title: 'Month Close',
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: ListView(
-          children: [
-            Text(
-              'Close Open Months',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'All open months from the last close through your selected month '
-              'will be recalculated and closed in one step.',
-            ),
-            const SizedBox(height: 24),
-            previewValue.when(
-              data: (preview) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Last closed: ${preview.lastClosedMonth ?? 'Never closed'}',
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
+        child: isOwnerValue.maybeWhen(
+          data: (isOwner) {
+            if (!isOwner) {
+              return const Center(
+                child: Text('Only the household owner can close months.'),
+              );
+            }
+            return ListView(
+              children: [
+                Text(
+                  'Close Open Months',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'All open months from the last close through your selected month '
+                  'will be recalculated and closed in one step.',
+                ),
+                const SizedBox(height: 24),
+                previewValue.when(
+                  data: (preview) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      IconButton(
-                        onPressed: () => ref
-                            .read(monthCloseThroughMonthProvider.notifier)
-                            .shiftMonth(-1),
-                        icon: const Icon(Icons.chevron_left),
+                      Text(
+                        'Last closed: ${preview.lastClosedMonth ?? 'Never closed'}',
                       ),
-                      Expanded(
-                        child: Text(
-                          'Close through: $throughMonth',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleMedium,
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          IconButton(
+                            onPressed: () => ref
+                                .read(monthCloseThroughMonthProvider.notifier)
+                                .shiftMonth(-1),
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          Expanded(
+                            child: Text(
+                              'Close through: $throughMonth',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => ref
+                                .read(monthCloseThroughMonthProvider.notifier)
+                                .shiftMonth(1),
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (preview.hasMonthsToClose)
+                        Text(
+                          'Will close: ${preview.startMonth} → ${preview.throughMonth} '
+                          '(${preview.monthsToClose.length} month'
+                          '${preview.monthsToClose.length == 1 ? '' : 's'})',
+                        )
+                      else
+                        Text(
+                          'Nothing to close through $throughMonth.',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        onPressed: () => ref
-                            .read(monthCloseThroughMonthProvider.notifier)
-                            .shiftMonth(1),
-                        icon: const Icon(Icons.chevron_right),
+                      const SizedBox(height: 24),
+                      if (preview.throughMonthBalances.isNotEmpty) ...[
+                        Text(
+                          'Closing balances for ${preview.throughMonth}',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        for (final balance in preview.throughMonthBalances)
+                          ListTile(
+                            title: Text(balance.accountId),
+                            subtitle: Text(
+                              'Opening ${formatMoney(balance.openingBalanceMinor)}',
+                            ),
+                            trailing: Text(
+                              formatMoney(balance.closingBalanceMinor),
+                            ),
+                          ),
+                      ],
+                      const SizedBox(height: 24),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.lock),
+                        label: const Text('Close Open Months'),
+                        onPressed: preview.hasMonthsToClose
+                            ? () => _confirmAndClose(context, ref, preview)
+                            : null,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  if (preview.hasMonthsToClose)
-                    Text(
-                      'Will close: ${preview.startMonth} → ${preview.throughMonth} '
-                      '(${preview.monthsToClose.length} month'
-                      '${preview.monthsToClose.length == 1 ? '' : 's'})',
-                    )
-                  else
-                    Text(
-                      'Nothing to close through $throughMonth.',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  const SizedBox(height: 24),
-                  if (preview.throughMonthBalances.isNotEmpty) ...[
-                    Text(
-                      'Closing balances for ${preview.throughMonth}',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    for (final balance in preview.throughMonthBalances)
-                      ListTile(
-                        title: Text(balance.accountId),
-                        subtitle: Text(
-                          'Opening ${formatMoney(balance.openingBalanceMinor)}',
-                        ),
-                        trailing: Text(
-                          formatMoney(balance.closingBalanceMinor),
-                        ),
-                      ),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    icon: const Icon(Icons.lock),
-                    label: const Text('Close Open Months'),
-                    onPressed: preview.hasMonthsToClose
-                        ? () => _confirmAndClose(context, ref, preview)
-                        : null,
-                  ),
-                ],
-              ),
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, stackTrace) => Text(userFacingErrorMessage(error)),
-            ),
-          ],
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (error, stackTrace) =>
+                      Text(userFacingErrorMessage(error)),
+                ),
+              ],
+            );
+          },
+          orElse: () => const Center(child: CircularProgressIndicator()),
         ),
       ),
     );
@@ -191,9 +204,7 @@ class MonthCloseScreen extends ConsumerWidget {
       }
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(
-        SnackBar(content: Text(userFacingErrorMessage(error))),
-      );
+      ).showSnackBar(SnackBar(content: Text(userFacingErrorMessage(error))));
     }
   }
 }

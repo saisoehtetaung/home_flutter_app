@@ -114,27 +114,26 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                       child: Text('No items yet. Add products as you shop.'),
                     ),
                   )
-                else
-                  ...[
-                    for (var index = 0; index < _items.length; index++)
-                      Card(
-                        child: ListTile(
-                          title: Text(_items[index].name),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(formatMoney(_items[index].priceMinor)),
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () => setState(() {
-                                  _items.removeAt(index);
-                                }),
-                              ),
-                            ],
-                          ),
+                else ...[
+                  for (var index = 0; index < _items.length; index++)
+                    Card(
+                      child: ListTile(
+                        title: Text(_items[index].name),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(formatMoney(_items[index].priceMinor)),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () => setState(() {
+                                _items.removeAt(index);
+                              }),
+                            ),
+                          ],
                         ),
                       ),
-                  ],
+                    ),
+                ],
                 const SizedBox(height: 16),
                 Card(
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -173,10 +172,14 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                         const SizedBox(height: 8),
                         DropdownButtonFormField<String>(
                           initialValue:
-                              accounts.any((account) => account.id == _accountId)
+                              accounts.any(
+                                (account) => account.id == _accountId,
+                              )
                               ? _accountId
                               : null,
-                          decoration: const InputDecoration(labelText: 'Account'),
+                          decoration: const InputDecoration(
+                            labelText: 'Account',
+                          ),
                           items: [
                             for (final account in accounts)
                               DropdownMenuItem(
@@ -184,7 +187,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
                                 child: Text(account.name),
                               ),
                           ],
-                          onChanged: (value) => setState(() => _accountId = value),
+                          onChanged: (value) =>
+                              setState(() => _accountId = value),
                         ),
                         const SizedBox(height: 12),
                         FilledButton.icon(
@@ -200,7 +204,8 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+          error: (error, stackTrace) =>
+              Center(child: Text(userFacingErrorMessage(error))),
         ),
       ),
     );
@@ -226,7 +231,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter the paid amount before confirming.')),
+        const SnackBar(
+          content: Text('Enter the paid amount before confirming.'),
+        ),
       );
       return;
     }
@@ -298,9 +305,9 @@ class _ShoppingListScreenState extends ConsumerState<ShoppingListScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userFacingErrorMessage(error))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingErrorMessage(error))));
     }
   }
 }
@@ -317,7 +324,10 @@ class _TotalRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: Theme.of(context).textTheme.titleSmall),
-        Text(formatMoney(amount), style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          formatMoney(amount),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
       ],
     );
   }

@@ -77,7 +77,8 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                   ],
                 ),
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+                error: (error, stackTrace) =>
+                    Center(child: Text(userFacingErrorMessage(error))),
               ),
             ),
           ],
@@ -116,9 +117,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userFacingErrorMessage(error))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingErrorMessage(error))));
     }
   }
 }

@@ -103,7 +103,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               ),
               OutlinedButton(
                 onPressed: _isSubmitting ? null : () => _signUp(context),
-                child: const Text('Sign Up'),
+                child: const Text('Sign Up as household owner'),
               ),
               if (LocalSessionStore.hasOfflineUser) ...[
                 const SizedBox(height: 16),
@@ -137,7 +137,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   String _statusMessage(AppSupabaseClient remote, SupabaseInitStatus status) {
     if (remote.isAvailable) {
-      return 'Sign in to sync your household finance data in realtime across devices.';
+      return 'Sign in with the email and password for your household account. '
+          'New household owners can create an account with Sign Up.';
     }
     switch (status) {
       case SupabaseInitStatus.failed:
@@ -147,7 +148,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             ? 'This build is missing Supabase configuration. Rebuild with config/supabase.env.json.'
             : 'Supabase is not configured. Local-only debug mode is available without sign-in.';
       case SupabaseInitStatus.ready:
-        return 'Sign in to sync your household finance data in realtime across devices.';
+        return 'Sign in with the email and password for your household account. '
+            'New household owners can create an account with Sign Up.';
     }
   }
 
@@ -175,7 +177,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             email: _emailController.text.trim(),
             password: _passwordController.text,
           ),
-      successMessage: 'Account created. Check email confirmation if required.',
+      successMessage: 'Signed in.',
     );
   }
 
@@ -234,9 +236,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       if (!context.mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userFacingErrorMessage(error))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingErrorMessage(error))));
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);

@@ -24,6 +24,13 @@ class DashboardScreen extends ConsumerWidget {
     final categoriesValue = ref.watch(activeCategoriesProvider);
     final transactionsValue = ref.watch(activeTransactionsProvider);
     final balancesValue = ref.watch(activeMonthlyBalancesProvider);
+    final accountTotalsValue = ref.watch(activeMonthAccountTotalsProvider);
+    final categoryTotalsValue = ref.watch(activeMonthCategoryTotalsProvider);
+    final memberTotalsValue = ref.watch(activeMonthMemberTotalsProvider);
+    final membersValue = ref.watch(activeHouseholdMembersProvider);
+    final isOwner = ref
+        .watch(isHouseholdOwnerProvider)
+        .maybeWhen(data: (value) => value, orElse: () => false);
 
     return PopScope(
       canPop: false,
@@ -48,33 +55,52 @@ class DashboardScreen extends ConsumerWidget {
                     },
                     orElse: () => <String, int>{},
                   );
-                  final summaries = calculateMonthlySummaries(
-                    month: month,
-                    accounts: [
-                      for (final account in accounts)
-                        FinanceAccountRef(
-                          id: account.id,
-                          name: account.name,
-                          type: FinanceAccountType.values.byName(account.type),
-                        ),
-                    ],
-                    transactions: [
-                      for (final transaction in transactions)
-                        FinanceTransactionEntry(
-                          id: transaction.id,
-                          type: FinanceTransactionType.values.byName(
-                            transaction.type,
-                          ),
-                          month: transaction.month,
-                          amountMinor: transaction.amountMinor,
-                          accountId: transaction.accountId,
-                          fromAccountId: transaction.fromAccountId,
-                          toAccountId: transaction.toAccountId,
-                          categoryId: transaction.categoryId,
-                        ),
-                    ],
-                    openingBalances: openingBalances,
+                  final accountTotals = accountTotalsValue.maybeWhen(
+                    data: (rows) => rows,
+                    orElse: () => const <HouseholdMonthAccountTotal>[],
                   );
+                  final summaries = accountTotals.isNotEmpty || !isOwner
+                      ? [
+                          for (final account in accounts)
+                            _summaryFromAggregate(
+                              account: account,
+                              month: month,
+                              openingBalanceMinor:
+                                  openingBalances[account.id] ?? 0,
+                              totals: accountTotals
+                                  .where((row) => row.accountId == account.id)
+                                  .firstOrNull,
+                            ),
+                        ]
+                      : calculateMonthlySummaries(
+                          month: month,
+                          accounts: [
+                            for (final account in accounts)
+                              FinanceAccountRef(
+                                id: account.id,
+                                name: account.name,
+                                type: FinanceAccountType.values.byName(
+                                  account.type,
+                                ),
+                              ),
+                          ],
+                          transactions: [
+                            for (final transaction in transactions)
+                              FinanceTransactionEntry(
+                                id: transaction.id,
+                                type: FinanceTransactionType.values.byName(
+                                  transaction.type,
+                                ),
+                                month: transaction.month,
+                                amountMinor: transaction.amountMinor,
+                                accountId: transaction.accountId,
+                                fromAccountId: transaction.fromAccountId,
+                                toAccountId: transaction.toAccountId,
+                                categoryId: transaction.categoryId,
+                              ),
+                          ],
+                          openingBalances: openingBalances,
+                        );
                   final totalIncome = summaries.fold<int>(
                     0,
                     (sum, item) => sum + item.totalIncomeMinor,
@@ -88,9 +114,27 @@ class DashboardScreen extends ConsumerWidget {
                     (sum, item) => sum + item.closingBalanceMinor,
                   );
 
-                  final categoryTotals = _buildCategoryTotals(
-                    transactions: transactions,
-                    categories: categories,
+                  final aggregateCategoryTotals = categoryTotalsValue.maybeWhen(
+                    data: (rows) => rows,
+                    orElse: () => const <HouseholdMonthCategoryTotal>[],
+                  );
+                  final categoryTotals =
+                      aggregateCategoryTotals.isNotEmpty || !isOwner
+                      ? _buildCategoryTotalsFromAggregates(
+                          totals: aggregateCategoryTotals,
+                          categories: categories,
+                        )
+                      : _buildCategoryTotals(
+                          transactions: transactions,
+                          categories: categories,
+                        );
+                  final memberTotals = memberTotalsValue.maybeWhen(
+                    data: (rows) => rows,
+                    orElse: () => const <HouseholdMonthMemberTotal>[],
+                  );
+                  final members = membersValue.maybeWhen(
+                    data: (rows) => rows,
+                    orElse: () => const <HouseholdMember>[],
                   );
                   final visibleCategories = categories.where((category) {
                     final total = categoryTotals[category.id];
@@ -202,6 +246,32 @@ class DashboardScreen extends ConsumerWidget {
                               ),
                             ),
                           ),
+                      if (isOwner) ...[
+                        const SizedBox(height: 24),
+                        Text(
+                          'Member spending',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        if (memberTotals.isEmpty)
+                          const Card(
+                            child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Text('No member totals for this month.'),
+                            ),
+                          )
+                        else
+                          for (final total in memberTotals)
+                            ListTile(
+                              title: Text(_memberLabel(members, total.userId)),
+                              subtitle: Text(
+                                'Income ${formatMoney(total.totalIncomeMinor)}',
+                              ),
+                              trailing: Text(
+                                formatMoney(total.totalExpenseMinor),
+                              ),
+                            ),
+                      ],
                       const SizedBox(height: 24),
                       FilledButton.icon(
                         onPressed: () => context.push('/transactions/create'),
@@ -212,18 +282,60 @@ class DashboardScreen extends ConsumerWidget {
                   );
                 },
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+                error: (error, stackTrace) =>
+                    Center(child: Text(userFacingErrorMessage(error))),
               ),
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+              error: (error, stackTrace) =>
+                  Center(child: Text(userFacingErrorMessage(error))),
             ),
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+            error: (error, stackTrace) =>
+                Center(child: Text(userFacingErrorMessage(error))),
           ),
         ),
       ),
     );
   }
+}
+
+MonthlyAccountSummary _summaryFromAggregate({
+  required Account account,
+  required String month,
+  required int openingBalanceMinor,
+  HouseholdMonthAccountTotal? totals,
+}) {
+  return MonthlyAccountSummary(
+    accountId: account.id,
+    month: month,
+    openingBalanceMinor: openingBalanceMinor,
+    totalIncomeMinor: totals?.totalIncomeMinor ?? 0,
+    totalExpenseMinor: totals?.totalExpenseMinor ?? 0,
+    transferInMinor: totals?.transferInMinor ?? 0,
+    transferOutMinor: totals?.transferOutMinor ?? 0,
+  );
+}
+
+Map<String, _CategoryTotal> _buildCategoryTotalsFromAggregates({
+  required List<HouseholdMonthCategoryTotal> totals,
+  required List<Category> categories,
+}) {
+  final categoryById = {
+    for (final category in categories) category.id: category,
+  };
+  return {
+    for (final total in totals)
+      if (categoryById[total.categoryId] != null)
+        total.categoryId: _CategoryTotal(
+          amountMinor: total.amountMinor,
+          typeLabel: categoryById[total.categoryId]!.type,
+        ),
+  };
+}
+
+String _memberLabel(List<HouseholdMember> members, String userId) {
+  final member = members.where((row) => row.userId == userId).firstOrNull;
+  return member?.displayName ?? member?.email ?? userId;
 }
 
 /// Totals one category's income or expense amounts for the selected month.

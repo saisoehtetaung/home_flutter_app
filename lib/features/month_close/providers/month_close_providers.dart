@@ -30,10 +30,12 @@ final lastClosedMonthProvider = FutureProvider<String?>((ref) async {
 final monthCloseStartMonthProvider = FutureProvider<String>((ref) async {
   final householdId = await ref.watch(activeHouseholdIdProvider.future);
   final throughMonth = ref.watch(monthCloseThroughMonthProvider);
-  return ref.read(financeRepositoryProvider).resolveMonthCloseStartMonth(
-    householdId: householdId,
-    throughMonth: throughMonth,
-  );
+  return ref
+      .read(financeRepositoryProvider)
+      .resolveMonthCloseStartMonth(
+        householdId: householdId,
+        throughMonth: throughMonth,
+      );
 });
 
 /// Previews the catch-up close range and projected through-month balances.

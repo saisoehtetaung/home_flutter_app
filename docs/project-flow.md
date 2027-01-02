@@ -7,8 +7,8 @@
 ## Main User Flow
 
 1. The user opens the app and signs in with Supabase email/password.
-2. On sign-in, remote data is pulled into local SQLite and realtime listeners start.
-3. The user gets a household automatically if none exists for their user id, with default accounts and categories.
+2. On sign-in, remote data is pulled into local SQLite and realtime listeners start. After reinstall the local database is empty, so this pull runs before any starter household is created.
+3. The user gets a household automatically only if none exists locally or remotely for their user id, with default accounts and categories. If the restore pull fails, the app does not create a blank household.
 4. The user records income, expense, or transfer transactions on a create screen that supports batch drafts: one shared transaction date, add multiple entries to a batch, then submit all at once.
 5. The transactions screen shows the full list with filters. Create uses `/transactions/create`.
 6. The user can edit transactions in open months. Closed months stay read-only.
@@ -72,7 +72,9 @@ flowchart LR
 
 ## Backend Privacy
 
-Supabase uses household membership Row Level Security. A user can only read or write rows for households where they are a member. Insert/update policies also require `created_by = auth.uid()` (and `closed_by = auth.uid()` when set) so clients cannot spoof attribution. Closed months are protected by both local repository checks and Supabase policies.
+Each household has one owner. The owner creates member Auth accounts through the `household-member-admin` Edge Function. Members sign in with those credentials.
+
+Supabase uses household membership Row Level Security. Members can read household dashboard aggregates, accounts, and categories, but they can only read or change transactions they created. Owners can read and change every household transaction and are the only users who can close months or manage members. Insert policies still require `created_by = auth.uid()` so clients cannot spoof attribution. Closed months are protected by both local repository checks and Supabase policies.
 
 ## Offline Behavior
 
@@ -80,7 +82,7 @@ Local writes are stored immediately in Drift and queued in `sync_queue_items`. W
 
 If the device has local household data but no remote membership yet, bootstrap re-queues the local household tree so a previous failed upload can recover. Monthly balance/closure ids are deterministic UUIDs (not composite strings) because Supabase columns are `uuid`. Owner membership is required before dependent rows can pass RLS.
 
-Active household resolution is scoped to the signed-in user (owner or membership), not “first household on device”.
+Active household resolution is scoped to the signed-in user (owner or membership), not “first household on device”. When several households exist for that user, the oldest one is used so a reinstall duplicate does not hide the original workspace. Uninstall removes the on-device SQLite file; signing in with the same account restores cloud data instead of starting a new database.
 
 ## Code Conventions
 

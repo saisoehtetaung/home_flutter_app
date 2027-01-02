@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/local/app_database.dart';
 import '../../data/remote/supabase_client.dart';
 import '../../data/sync/remote_sync_service.dart';
 import '../../features/auth/providers/auth_providers.dart';
+import '../../features/session/providers/session_providers.dart';
 import 'offline_banner.dart';
 
 /// Shared scaffold with Home app navigation.
@@ -34,6 +36,16 @@ class FinanceAppScaffold extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final remote = ref.watch(appSupabaseClientProvider);
     final canSignOut = ref.watch(isAuthenticatedProvider);
+    final isOwner = ref
+        .watch(isHouseholdOwnerProvider)
+        .maybeWhen(data: (value) => value, orElse: () => false);
+    final userId = ref.watch(currentUserIdProvider);
+    final households = ref
+        .watch(userHouseholdsProvider)
+        .maybeWhen(data: (value) => value, orElse: () => const <Household>[]);
+    final activeHouseholdId = ref
+        .watch(activeHouseholdIdProvider)
+        .maybeWhen(data: (value) => value, orElse: () => null);
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -46,13 +58,54 @@ class FinanceAppScaffold extends ConsumerWidget {
                       title: Text('Home'),
                       subtitle: Text('Shared household finance'),
                     ),
+                    if (userId != null && households.isNotEmpty) ...[
+                      const Divider(),
+                      const ListTile(
+                        dense: true,
+                        title: Text('Household'),
+                        subtitle: Text('Switch the household you are using'),
+                      ),
+                      for (final household in households)
+                        ListTile(
+                          leading: Icon(
+                            household.id == activeHouseholdId
+                                ? Icons.home
+                                : Icons.home_outlined,
+                          ),
+                          title: Text(household.name),
+                          subtitle: Text(
+                            household.ownerId == userId ? 'Owner' : 'Member',
+                          ),
+                          selected: household.id == activeHouseholdId,
+                          onTap: household.id == activeHouseholdId
+                              ? () => Navigator.of(context).pop()
+                              : () async {
+                                  final router = GoRouter.of(context);
+                                  Navigator.of(context).pop();
+                                  await switchActiveHousehold(
+                                    ref,
+                                    household.id,
+                                  );
+                                  router.go('/');
+                                },
+                        ),
+                      const Divider(),
+                    ],
                     const _NavTile(label: 'Dashboard', route: '/'),
-                    const _NavTile(label: 'Transactions', route: '/transactions'),
+                    const _NavTile(
+                      label: 'Transactions',
+                      route: '/transactions',
+                    ),
                     const _NavTile(label: 'Shopping List', route: '/shopping'),
                     const _NavTile(label: 'Accounts', route: '/accounts'),
                     const _NavTile(label: 'Categories', route: '/categories'),
-                    const _NavTile(label: 'Month Close', route: '/month-close'),
-                    const _NavTile(label: 'Household', route: '/household'),
+                    if (isOwner)
+                      const _NavTile(
+                        label: 'Month Close',
+                        route: '/month-close',
+                      ),
+                    if (isOwner)
+                      const _NavTile(label: 'Household', route: '/household'),
                     if (canSignOut)
                       ListTile(
                         leading: const Icon(Icons.logout),

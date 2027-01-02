@@ -43,7 +43,8 @@ class CreateTransactionScreen extends ConsumerStatefulWidget {
       _CreateTransactionScreenState();
 }
 
-class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScreen> {
+class _CreateTransactionScreenState
+    extends ConsumerState<CreateTransactionScreen> {
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
   final List<_BatchDraft> _batch = [];
@@ -118,7 +119,9 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
                   TextField(
                     controller: _amountController,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Amount (MMK)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Amount (MMK)',
+                    ),
                   ),
                   const SizedBox(height: 8),
                   if (_type == FinanceTransactionType.transfer) ...[
@@ -126,13 +129,15 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
                       label: 'From account',
                       value: _fromAccountId,
                       accounts: accounts,
-                      onChanged: (value) => setState(() => _fromAccountId = value),
+                      onChanged: (value) =>
+                          setState(() => _fromAccountId = value),
                     ),
                     _AccountDropdown(
                       label: 'To account',
                       value: _toAccountId,
                       accounts: accounts,
-                      onChanged: (value) => setState(() => _toAccountId = value),
+                      onChanged: (value) =>
+                          setState(() => _toAccountId = value),
                     ),
                   ] else ...[
                     _AccountDropdown(
@@ -142,9 +147,10 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
                       onChanged: (value) => setState(() => _accountId = value),
                     ),
                     DropdownButtonFormField<String>(
-                      initialValue: matchingCategories.any(
-                        (category) => category.id == _categoryId,
-                      )
+                      initialValue:
+                          matchingCategories.any(
+                            (category) => category.id == _categoryId,
+                          )
                           ? _categoryId
                           : null,
                       decoration: const InputDecoration(labelText: 'Category'),
@@ -198,18 +204,18 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
                     onPressed: _batch.isEmpty || _isSubmitting
                         ? null
                         : () => _submitAll(context),
-                    child: Text(
-                      _isSubmitting ? 'Submitting…' : 'Submit all',
-                    ),
+                    child: Text(_isSubmitting ? 'Submitting…' : 'Submit all'),
                   ),
                 ],
               );
             },
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+            error: (error, stackTrace) =>
+                Center(child: Text(userFacingErrorMessage(error))),
           ),
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stackTrace) => Center(child: Text(userFacingErrorMessage(error))),
+          error: (error, stackTrace) =>
+              Center(child: Text(userFacingErrorMessage(error))),
         ),
       ),
     );
@@ -252,13 +258,18 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
         _BatchDraft(
           type: _type,
           amountMinor: amount,
-          accountId: _type == FinanceTransactionType.transfer ? null : _accountId,
-          fromAccountId:
-              _type == FinanceTransactionType.transfer ? _fromAccountId : null,
-          toAccountId:
-              _type == FinanceTransactionType.transfer ? _toAccountId : null,
-          categoryId:
-              _type == FinanceTransactionType.transfer ? null : _categoryId,
+          accountId: _type == FinanceTransactionType.transfer
+              ? null
+              : _accountId,
+          fromAccountId: _type == FinanceTransactionType.transfer
+              ? _fromAccountId
+              : null,
+          toAccountId: _type == FinanceTransactionType.transfer
+              ? _toAccountId
+              : null,
+          categoryId: _type == FinanceTransactionType.transfer
+              ? null
+              : _categoryId,
           note: note.isEmpty ? null : note,
         ),
       );
@@ -316,9 +327,9 @@ class _CreateTransactionScreenState extends ConsumerState<CreateTransactionScree
       if (!context.mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(userFacingErrorMessage(error))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(userFacingErrorMessage(error))));
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
@@ -353,7 +364,9 @@ class _BatchDraftTile extends StatelessWidget {
     return Card(
       child: ListTile(
         title: Text('${draft.type.name} · ${formatMoney(draft.amountMinor)}'),
-        subtitle: Text(note == null || note.isEmpty ? subtitle : '$subtitle\n$note'),
+        subtitle: Text(
+          note == null || note.isEmpty ? subtitle : '$subtitle\n$note',
+        ),
         isThreeLine: note != null && note.isNotEmpty,
         trailing: IconButton(
           icon: const Icon(Icons.delete_outline),
@@ -368,9 +381,9 @@ class _BatchDraftTile extends StatelessWidget {
       return '—';
     }
     return accounts
-        .where((account) => account.id == id)
-        .map((account) => account.name)
-        .firstOrNull ??
+            .where((account) => account.id == id)
+            .map((account) => account.name)
+            .firstOrNull ??
         '—';
   }
 
@@ -379,9 +392,9 @@ class _BatchDraftTile extends StatelessWidget {
       return '—';
     }
     return categories
-        .where((category) => category.id == id)
-        .map((category) => category.name)
-        .firstOrNull ??
+            .where((category) => category.id == id)
+            .map((category) => category.name)
+            .firstOrNull ??
         '—';
   }
 }

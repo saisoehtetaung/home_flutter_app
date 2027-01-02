@@ -80,9 +80,7 @@ class AppSupabaseConfig {
 /// SharedPreferences session key. Failures are captured in
 /// [supabaseInitStatus] so the UI can show an offline / misconfig state
 /// instead of hanging on a white screen.
-Future<void> initializeSupabaseIfConfigured([
-  AppSupabaseConfig? config,
-]) async {
+Future<void> initializeSupabaseIfConfigured([AppSupabaseConfig? config]) async {
   final resolvedConfig = config ?? AppSupabaseConfig.resolved;
   supabaseInitError = null;
 
@@ -177,6 +175,14 @@ class AppSupabaseClient {
     return _client.auth.currentUser?.id;
   }
 
+  /// Current authenticated email, if signed in.
+  String? get currentUserEmail {
+    if (!isAvailable) {
+      return null;
+    }
+    return _client.auth.currentUser?.email;
+  }
+
   /// Current session from local storage / memory, if any.
   Session? get currentSession {
     if (!isAvailable) {
@@ -222,11 +228,16 @@ class AppSupabaseClient {
     final response = await _withRetry(
       () => _client.auth.signUp(email: email, password: password),
     );
-    final userId = response.user?.id ?? response.session?.user.id;
-    if (userId != null) {
-      await LocalSessionStore.saveUserId(userId);
+    if (response.session != null) {
+      final userId = response.user?.id ?? response.session?.user.id;
+      if (userId != null) {
+        await LocalSessionStore.saveUserId(userId);
+      }
+      return response;
     }
-    return response;
+    // Confirm email may leave sign-up without a session. Sign in immediately
+    // so the owner lands in the app when the project allows it.
+    return signIn(email: email, password: password);
   }
 
   /// Signs out the current user and clears offline unlock.
@@ -252,6 +263,43 @@ class AppSupabaseClient {
       return;
     }
     await initializeSupabaseIfConfigured(config);
+  }
+
+  /// Invokes an owner-only household member admin action.
+  Future<Map<String, dynamic>> invokeHouseholdMemberAdmin(
+    Map<String, dynamic> body,
+  ) async {
+    if (!isAvailable) {
+      throw StateError('Supabase is not configured or initialized.');
+    }
+
+    late final FunctionResponse response;
+    try {
+      response = await _withRetry(
+        () => _client.functions.invoke('household-member-admin', body: body),
+      );
+    } on FunctionException catch (error) {
+      final details = error.details;
+      if (details is Map && details['error'] is String) {
+        throw StateError(details['error'] as String);
+      }
+      throw StateError('Unable to manage household members.');
+    }
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      if (data['error'] is String) {
+        throw StateError(data['error'] as String);
+      }
+      return data;
+    }
+    if (data is Map) {
+      final mapped = data.cast<String, dynamic>();
+      if (mapped['error'] is String) {
+        throw StateError(mapped['error'] as String);
+      }
+      return mapped;
+    }
+    throw StateError('Unable to manage household members.');
   }
 
   /// Pushes a local sync payload to Supabase using upsert.
